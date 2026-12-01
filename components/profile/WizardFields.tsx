@@ -38,16 +38,16 @@ export function WizardSection({
   children: React.ReactNode;
 }) {
   return (
-    <section className="rounded-[18px] border border-[#E8DFCC] bg-white p-5 shadow-[0_10px_30px_rgba(20,17,14,0.04)] sm:p-6">
-      <div className="mb-5 flex items-start gap-3 border-b border-[#F1EADC] pb-4">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#F5E9D4] text-[#A8721F]">
+    <section className="rounded-2xl border border-[#E8E0D4] bg-white p-5 shadow-[0_8px_24px_rgba(64,45,22,0.05)] sm:p-6">
+      <div className="mb-5 flex items-start gap-3 border-b border-[#E8E0D4] pb-4">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#F2EBE0] text-[#9C743C]">
           <Icon className="h-[18px] w-[18px]" />
         </div>
         <div>
-          <h2 className="font-serif text-xl font-semibold text-[#1A1612]">
+          <h2 className="font-serif text-lg font-bold text-[#201A14]">
             {title}
           </h2>
-          <p className="mt-0.5 text-xs text-[#776B5C]">{description}</p>
+          <p className="mt-0.5 text-xs text-[#6B6155]">{description}</p>
         </div>
       </div>
       <div className="grid gap-5 sm:grid-cols-2">{children}</div>
@@ -78,24 +78,24 @@ export function WizardFieldShell({
         <label
           id={id}
           htmlFor={id}
-          className="text-[13px] font-semibold text-[#2C251D]"
+          className="text-[13px] font-semibold text-[#201A14]"
         >
-          {label} {required && <span className="text-[#B07A2A]">*</span>}
+          {label} {required && <span className="text-[#A97C3F]">*</span>}
         </label>
         {counter && (
-          <span className="shrink-0 text-[11px] font-medium text-[#A8721F]">
+          <span className="shrink-0 text-[11px] font-medium text-[#9C743C]">
             {counter}
           </span>
         )}
       </div>
-      {hint && <p className="mb-2 text-[11px] text-[#776B5C]">{hint}</p>}
+      {hint && <p className="mb-2 text-[11px] text-[#6B6155]">{hint}</p>}
       {children}
     </div>
   );
 }
 
 const controlClass =
-  "w-full rounded-xl border border-[#E4DAC6] bg-[#FCF9F4] px-3.5 py-2.5 text-sm text-[#1A1612] outline-none transition placeholder:text-[#A99C89] focus:border-[#B07A2A] focus:bg-white focus:ring-2 focus:ring-[#B07A2A]/15";
+  "w-full rounded-xl border border-[#E8E0D4] bg-[#FBF7F2] px-3.5 py-2.5 text-sm text-[#201A14] outline-none transition placeholder:text-[#8B8072] focus:border-[#A97C3F] focus:bg-white focus:ring-2 focus:ring-[#A97C3F]/15";
 
 export function WizardSelect({
   label,
@@ -278,7 +278,7 @@ export function WizardChips({
       <div
         role="group"
         aria-labelledby={id}
-        className="flex max-h-56 flex-wrap gap-2 overflow-y-auto rounded-xl border border-[#E4DAC6] bg-[#FCF9F4] p-3"
+        className="flex max-h-56 flex-wrap gap-2 overflow-y-auto rounded-xl border border-[#E8E0D4] bg-[#FBF7F2] p-3"
       >
         {options.map((option) => {
           const active = values.includes(option.value);
@@ -291,8 +291,8 @@ export function WizardChips({
               onClick={() => toggle(option.value)}
               className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-semibold transition ${
                 active
-                  ? "border-[#14110E] bg-[#14110E] text-[#A8721F]"
-                  : "border-[#E4DAC6] bg-white text-[#4A4136] hover:border-[#B07A2A] disabled:cursor-not-allowed disabled:opacity-40"
+                  ? "border-[#14110E] bg-[#14110E] text-[#9C743C]"
+                  : "border-[#E8E0D4] bg-white text-[#201A14] hover:border-[#A97C3F] disabled:cursor-not-allowed disabled:opacity-40"
               }`}
             >
               {active && <Check className="h-3 w-3" />}
@@ -357,11 +357,11 @@ export function WizardSearchableChips({
       <div
         role="group"
         aria-labelledby={id}
-        className="rounded-xl border border-[#E4DAC6] bg-[#FCF9F4] p-3"
+        className="rounded-xl border border-[#E8E0D4] bg-[#FBF7F2] p-3"
       >
         <div className="flex min-h-8 flex-wrap gap-2">
           {values.length === 0 && (
-            <span className="pt-1 text-[11px] text-[#A99C89]">
+            <span className="pt-1 text-[11px] text-[#8B8072]">
               Nothing selected yet
             </span>
           )}
@@ -370,7 +370,7 @@ export function WizardSearchableChips({
               key={value}
               type="button"
               onClick={() => toggle(value)}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#14110E] px-3 py-1 text-[11px] font-semibold text-[#A8721F]"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#14110E] px-3 py-1 text-[11px] font-semibold text-[#9C743C]"
             >
               <span>{value}</span>
               <X className="h-3 w-3" />
@@ -378,13 +378,13 @@ export function WizardSearchableChips({
           ))}
         </div>
         <div className="relative mt-3">
-          <Search className="absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#9A8D7B]" />
+          <Search className="absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#6B6155]" />
           <input
             value={query}
             aria-label={`Search ${label}`}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search and select..."
-            className="w-full rounded-lg border border-[#E4DAC6] bg-white py-2 pr-3 pl-9 text-xs outline-none focus:border-[#B07A2A]"
+            className="w-full rounded-lg border border-[#E8E0D4] bg-white py-2 pr-3 pl-9 text-xs outline-none focus:border-[#A97C3F]"
           />
         </div>
         <div className="mt-3 flex max-h-44 flex-wrap gap-1.5 overflow-y-auto">
@@ -394,13 +394,13 @@ export function WizardSearchableChips({
               type="button"
               disabled={values.length >= max}
               onClick={() => toggle(option.value)}
-              className="rounded-full border border-[#E8DFCC] bg-white px-2.5 py-1 text-[11px] text-[#4A4136] transition hover:border-[#B07A2A] disabled:cursor-not-allowed disabled:opacity-40"
+              className="rounded-full border border-[#E8E0D4] bg-white px-2.5 py-1 text-[11px] text-[#201A14] transition hover:border-[#A97C3F] disabled:cursor-not-allowed disabled:opacity-40"
             >
               {option.group ? `${option.group}: ${option.label}` : option.label}
             </button>
           ))}
           {filtered.length === 0 && (
-            <span className="py-2 text-[11px] text-[#8C7E6C]">
+            <span className="py-2 text-[11px] text-[#6B6155]">
               No more options found.
             </span>
           )}

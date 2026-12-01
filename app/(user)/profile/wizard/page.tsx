@@ -1523,7 +1523,7 @@ export default function ProfileWizardPage() {
         hint={field.hint}
         full
       >
-        <div className="rounded-xl border border-[#E4DAC6] bg-[#FCF9F4] p-4">
+        <div className="rounded-xl border border-[#E8E0D4] bg-[#FBF7F2] p-4">
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
@@ -1550,7 +1550,7 @@ export default function ProfileWizardPage() {
                       : "Record voice note"}
               </span>
             </button>
-            <span className="text-[11px] font-medium text-[#776B5C]">
+            <span className="text-[11px] font-medium text-[#6B6155]">
               {recording
                 ? `${recordingSeconds}s / 120s`
                 : voiceUrl
@@ -1575,10 +1575,10 @@ export default function ProfileWizardPage() {
       >
         <div className="sm:col-span-2">
           <div className="mb-4 flex items-center justify-between">
-            <p className="text-xs font-semibold text-[#6F6252]">
+            <p className="text-xs font-semibold text-[#6B6155]">
               {photos.length} of 6 photos uploaded
             </p>
-            <p className="text-[11px] text-[#8C7E6C]">
+            <p className="text-[11px] text-[#6B6155]">
               2 photos minimum · 6 photos maximum
             </p>
           </div>
@@ -1590,15 +1590,15 @@ export default function ProfileWizardPage() {
                 return (
                   <label
                     key={`empty-${index}`}
-                    className="flex min-h-56 cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-[#C9B995] bg-[#FCF9F4] px-4 text-center transition hover:border-[#B07A2A] hover:bg-[#F9F1E4]"
+                    className="flex min-h-56 cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-[#C59B5F] bg-[#FBF7F2] px-4 text-center transition hover:border-[#A97C3F] hover:bg-[#FBF7F2]"
                   >
-                    <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#F1E4CE] text-[#8C6D3F]">
+                    <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#F2EBE0] text-[#9C743C]">
                       <Upload className="h-5 w-5" />
                     </div>
-                    <span className="mt-3 text-xs font-semibold text-[#2C251D]">
+                    <span className="mt-3 text-xs font-semibold text-[#201A14]">
                       {index === 0 ? "Add Photo (Main Photo)" : "Add Photo"}
                     </span>
-                    <span className="mt-1 text-[10px] text-[#8C7E6C]">
+                    <span className="mt-1 text-[10px] text-[#6B6155]">
                       JPEG, PNG, WebP or AVIF
                     </span>
                     <input
@@ -1618,9 +1618,9 @@ export default function ProfileWizardPage() {
               return (
                 <div
                   key={photo.id}
-                  className="overflow-hidden rounded-2xl border border-[#E4DAC6] bg-white"
+                  className="overflow-hidden rounded-2xl border border-[#E8E0D4] bg-white"
                 >
-                  <div className="relative h-48 bg-[#EEE7DA]">
+                  <div className="relative h-48 bg-[#EFE7DC]">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={photo.url}
@@ -1628,13 +1628,13 @@ export default function ProfileWizardPage() {
                       className="h-full w-full object-cover"
                     />
                     {photo.is_primary && (
-                      <span className="absolute top-2 left-2 rounded-full bg-[#14110E]/85 px-2.5 py-1 text-[10px] font-bold text-[#A8721F]">
+                      <span className="absolute top-2 left-2 rounded-full bg-[#14110E]/85 px-2.5 py-1 text-[10px] font-bold text-[#9C743C]">
                         Main Photo
                       </span>
                     )}
                   </div>
                   <div className="flex items-center justify-between gap-2 px-3 py-2.5">
-                    <span className="text-[11px] font-semibold text-[#4A4136]">
+                    <span className="text-[11px] font-semibold text-[#201A14]">
                       Photo #{index + 1}
                     </span>
                     <div className="flex items-center gap-1">
@@ -1644,7 +1644,7 @@ export default function ProfileWizardPage() {
                           aria-label="Make main photo"
                           title="Make main photo"
                           onClick={() => void patchPhoto(photo.id, { isPrimary: true })}
-                          className="rounded-md p-1.5 text-[#8C6D3F] hover:bg-[#F5E9D4]"
+                          className="rounded-md p-1.5 text-[#9C743C] hover:bg-[#F2EBE0]"
                         >
                           <Check className="h-3.5 w-3.5" />
                         </button>
@@ -1654,7 +1654,7 @@ export default function ProfileWizardPage() {
                         aria-label="Move photo left"
                         disabled={index === 0}
                         onClick={() => movePhoto(index, -1)}
-                        className="rounded-md p-1.5 text-[#6F6252] hover:bg-[#F5E9D4] disabled:opacity-30"
+                        className="rounded-md p-1.5 text-[#6B6155] hover:bg-[#F2EBE0] disabled:opacity-30"
                       >
                         <ChevronLeft className="h-3.5 w-3.5" />
                       </button>
@@ -1663,12 +1663,12 @@ export default function ProfileWizardPage() {
                         aria-label="Move photo right"
                         disabled={index === photos.length - 1}
                         onClick={() => movePhoto(index, 1)}
-                        className="rounded-md p-1.5 text-[#6F6252] hover:bg-[#F5E9D4] disabled:opacity-30"
+                        className="rounded-md p-1.5 text-[#6B6155] hover:bg-[#F2EBE0] disabled:opacity-30"
                       >
                         <ChevronRight className="h-3.5 w-3.5" />
                       </button>
                       <label
-                        className="cursor-pointer rounded-md p-1.5 text-[#8C6D3F] hover:bg-[#F5E9D4]"
+                        className="cursor-pointer rounded-md p-1.5 text-[#9C743C] hover:bg-[#F2EBE0]"
                         title="Replace photo"
                       >
                         <Upload className="h-3.5 w-3.5" />
@@ -1699,8 +1699,8 @@ export default function ProfileWizardPage() {
             })}
           </div>
 
-          <div className="mt-5 rounded-xl bg-[#F5E9D4]/60 p-4 text-[11px] leading-5 text-[#5C5346]">
-            <p className="font-semibold text-[#2C251D]">Photo guidelines</p>
+          <div className="mt-5 rounded-xl bg-[#F2EBE0]/60 p-4 text-[11px] leading-5 text-[#6B6155]">
+            <p className="font-semibold text-[#201A14]">Photo guidelines</p>
             <ul className="mt-1 grid gap-1 sm:grid-cols-2">
               <li>· Upload between 2 and 6 clear, recent photos.</li>
               <li>· The first photograph will be your main profile photo.</li>
@@ -1716,156 +1716,146 @@ export default function ProfileWizardPage() {
   }
 
   return (
-    <div
-      className="mx-auto max-w-[1500px]"
-      style={{
-        fontFamily: "var(--font-inter), var(--font-poppins), sans-serif",
-      }}
-    >
-      <div className="overflow-hidden rounded-[20px] border border-[#EBDCC8] bg-white shadow-[0_16px_40px_rgba(80,54,20,0.08)]">
-        <div className="flex flex-wrap items-start justify-between gap-6 border-b border-[#EEE2D2] bg-[#FBF3EC] px-5 py-6 sm:px-8">
-          <div>
-            <p className="text-[11px] font-bold uppercase tracking-[0.28em] text-[#B07A2A]">
-              MY PROFILE
-            </p>
-            <h1 className="notification-serif mt-2 text-3xl font-semibold text-[#2A2118] sm:text-4xl">
-              {activeStep.title}
-            </h1>
-            <p className="mt-2 max-w-2xl text-xs leading-5 text-[#7A6D5F] sm:text-sm">
-              {activeStep.subtitle}
-            </p>
-          </div>
-          <div className="w-full max-w-xs sm:w-auto">
-            <div className="flex items-end justify-between gap-4">
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#7A6D5F]">
-                  Profile Completion
-                </p>
-                <p className="mt-1 text-[11px] text-[#9A8B7A]">
-                  {photos.length}/2 minimum photos
-                </p>
-              </div>
-              <p className="notification-serif text-4xl font-bold text-[#A8721F]">
-                {displayCompletion}%
-              </p>
-            </div>
-            <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-[#EADCC7]">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-[#B07A2A] to-[#A8721F]"
-                style={{ width: `${displayCompletion}%` }}
-              />
-            </div>
-          </div>
-        </div>
+    <div className="space-y-7 bg-[#FBF7F2]">
+      <header>
+        <p className="text-[11px] font-bold uppercase tracking-[0.28em] text-[#9C743C]">
+          MY PROFILE
+        </p>
+        <h1 className="font-serif mt-2 text-3xl font-bold tracking-tight text-[#201A14] sm:text-4xl">
+          {activeStep.title}
+        </h1>
+        <p className="mt-2 max-w-3xl text-sm leading-relaxed text-[#6B6155]">
+          {activeStep.subtitle}
+        </p>
+      </header>
 
-        <div className="grid grid-cols-2 gap-2 border-b border-[#EEE2D2] bg-[#FBF3EC] px-4 py-4 sm:grid-cols-5 sm:px-6">
-          {WIZARD_STEPS.map((step) => {
-            const active = step.step === currentStep;
-            return (
-              <button
-                key={step.slug}
-                type="button"
-                onClick={() => setCurrentStep(step.step)}
-                className={`flex min-h-[64px] flex-col items-start justify-center gap-1.5 rounded-xl px-3 py-2.5 text-left text-[10px] font-semibold leading-tight transition last:col-span-2 focus-visible:ring-2 focus-visible:ring-[#A8721F]/40 focus-visible:outline-none sm:flex-row sm:items-center sm:gap-2.5 sm:text-[11px] sm:last:col-span-1 ${
+      <section className="flex flex-wrap items-end justify-between gap-5 rounded-2xl border border-[#E8E0D4] bg-white p-5 shadow-[0_8px_24px_rgba(64,45,22,0.05)]">
+        <div>
+          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#9C743C]">
+            Profile Completion
+          </p>
+          <p className="mt-1.5 text-xs text-[#6B6155]">
+            {photos.length}/2 minimum photos
+          </p>
+        </div>
+        <p className="font-serif text-3xl font-bold tracking-tight text-[#A97C3F]">
+          {displayCompletion}%
+        </p>
+        <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#EFE7DC]">
+          <div
+            className="h-full rounded-full bg-gradient-to-r from-[#A97C3F] to-[#9C743C]"
+            style={{ width: `${displayCompletion}%` }}
+          />
+        </div>
+      </section>
+
+      <nav
+        className="grid grid-cols-2 gap-2 sm:grid-cols-5"
+        aria-label="Profile steps"
+      >
+        {WIZARD_STEPS.map((step) => {
+          const active = step.step === currentStep;
+          return (
+            <button
+              key={step.slug}
+              type="button"
+              onClick={() => setCurrentStep(step.step)}
+              className={`flex min-h-[64px] flex-col items-start justify-center gap-1.5 rounded-xl border px-3 py-2.5 text-left text-[10px] font-semibold leading-tight transition last:col-span-2 focus-visible:ring-2 focus-visible:ring-[#A97C3F]/40 focus-visible:outline-none sm:flex-row sm:items-center sm:gap-2.5 sm:text-[11px] sm:last:col-span-1 ${
+                active
+                  ? "border-[#A97C3F] bg-[#A97C3F] text-white shadow-md"
+                  : "border-[#E8E0D4] bg-white text-[#201A14] hover:border-[#A97C3F]"
+              }`}
+            >
+              <span
+                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-[10px] ${
                   active
-                    ? "bg-[#B07A2A] text-white shadow-md"
-                    : "border border-[#E8D9C5] bg-white/85 text-[#3D3226] hover:border-[#B07A2A]"
+                    ? "border-white/70 bg-white/15 text-white"
+                    : "border-[#A97C3F]/40 text-[#9C743C]"
                 }`}
               >
-                <span
-                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-[10px] ${
-                    active
-                      ? "border-white/70 bg-white/15 text-white"
-                      : "border-[#B07A2A]/40 text-[#A8721F]"
-                  }`}
-                >
-                  {step.step}
-                </span>
-                <span>{step.navLabel}</span>
-              </button>
-            );
-          })}
-        </div>
+                {step.step}
+              </span>
+              <span>{step.navLabel}</span>
+            </button>
+          );
+        })}
+      </nav>
 
-        <div className="bg-[#FBF3EC] px-4 py-6 sm:px-8 sm:py-8">
-
-            {message && (
-              <div className="mb-5 flex items-center gap-2 rounded-xl border border-emerald-600/25 bg-emerald-50 p-3 text-xs font-semibold text-emerald-900">
-                <CheckCircle2 className="h-4 w-4 text-emerald-700" />
-                <span>{message}</span>
-              </div>
-            )}
-
-            {error && (
-              <div className="mb-5 rounded-xl border border-rose-500/30 bg-rose-50 p-3 text-xs font-semibold text-rose-800">
-                {error}
-              </div>
-            )}
-
-            <div className="space-y-5">
-              {currentStep === 5 ? (
-                renderPhotoSlots()
-              ) : (
-                (sections[currentStep] || []).map((section) => (
-                  <WizardSection
-                    key={section.title}
-                    icon={section.icon}
-                    title={section.title}
-                    description={section.description}
-                  >
-                    {section.fields.map((field) => renderField(field))}
-                  </WizardSection>
-                ))
-              )}
-            </div>
-
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#EBDCC8] bg-white/95 p-3 shadow-[0_8px_24px_rgba(80,54,20,0.06)]">
-              <button
-                type="button"
-                disabled={currentStep === 1 || saving}
-                onClick={() => setCurrentStep((step) => Math.max(1, step - 1))}
-                className="inline-flex items-center gap-2 rounded-xl border border-[#E1D2BC] bg-white px-4 py-2.5 text-xs font-semibold text-[#4A3B2A] transition hover:border-[#B07A2A] focus-visible:ring-2 focus-visible:ring-[#A8721F]/40 focus-visible:outline-none disabled:opacity-40"
-              >
-                <ArrowLeft className="h-4 w-4" />
-                Previous Step
-              </button>
-
-              <div className="flex flex-wrap items-center gap-2.5">
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={() => void handleSaveStep(false)}
-                  className="inline-flex items-center gap-2 rounded-xl border border-[#B07A2A] bg-white px-4 py-2.5 text-xs font-semibold text-[#A8721F] transition hover:bg-[#FBF3EC] focus-visible:ring-2 focus-visible:ring-[#A8721F]/40 focus-visible:outline-none disabled:opacity-50"
-                >
-                  <Bookmark className="h-4 w-4" />
-                  {saving ? "Saving..." : "Save for Later"}
-                </button>
-
-                {currentStep < 5 ? (
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => void handleNext()}
-                    className="inline-flex items-center gap-2 rounded-xl bg-[#B07A2A] px-5 py-2.5 text-xs font-bold text-white transition hover:bg-[#A8721F] focus-visible:ring-2 focus-visible:ring-[#A8721F]/40 focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-50"
-                  >
-                    Save &amp; Continue
-                    <ArrowRight className="h-4 w-4" />
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={saving || photos.length < 2}
-                    onClick={() => void handleComplete()}
-                    className="inline-flex items-center gap-2 rounded-xl bg-[#B07A2A] px-5 py-2.5 text-xs font-bold text-white transition hover:bg-[#A8721F] focus-visible:ring-2 focus-visible:ring-[#A8721F]/40 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    <Play className="h-4 w-4" />
-                    Complete My Profile
-                  </button>
-                )}
-              </div>
-            </div>
+      <div className="space-y-5">
+        {message && (
+          <div className="flex items-center gap-2 rounded-xl border border-emerald-600/25 bg-emerald-50 p-3 text-xs font-semibold text-emerald-900">
+            <CheckCircle2 className="h-4 w-4 text-emerald-700" />
+            <span>{message}</span>
           </div>
+        )}
+
+        {error && (
+          <div className="rounded-xl border border-rose-500/30 bg-rose-50 p-3 text-xs font-semibold text-rose-800">
+            {error}
+          </div>
+        )}
+
+        {currentStep === 5 ? (
+          renderPhotoSlots()
+        ) : (
+          (sections[currentStep] || []).map((section) => (
+            <WizardSection
+              key={section.title}
+              icon={section.icon}
+              title={section.title}
+              description={section.description}
+            >
+              {section.fields.map((field) => renderField(field))}
+            </WizardSection>
+          ))
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+        <button
+          type="button"
+          disabled={currentStep === 1 || saving}
+          onClick={() => setCurrentStep((step) => Math.max(1, step - 1))}
+          className="inline-flex items-center gap-2 rounded-xl border border-[#E8E0D4] bg-white px-4 py-2.5 text-xs font-semibold text-[#201A14] transition hover:border-[#A97C3F] focus-visible:ring-2 focus-visible:ring-[#A97C3F]/40 focus-visible:outline-none disabled:opacity-40"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Previous Step
+        </button>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => void handleSaveStep(false)}
+            className="inline-flex items-center gap-2 rounded-xl border border-[#A97C3F] bg-white px-4 py-2.5 text-xs font-semibold text-[#9C743C] transition hover:bg-[#FBF7F2] focus-visible:ring-2 focus-visible:ring-[#A97C3F]/40 focus-visible:outline-none disabled:opacity-50"
+          >
+            <Bookmark className="h-4 w-4" />
+            {saving ? "Saving..." : "Save for Later"}
+          </button>
+
+          {currentStep < 5 ? (
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void handleNext()}
+              className="inline-flex items-center gap-2 rounded-xl bg-[#A97C3F] px-5 py-2.5 text-xs font-bold text-white transition hover:bg-[#9C743C] focus-visible:ring-2 focus-visible:ring-[#A97C3F]/40 focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-50"
+            >
+              Save &amp; Continue
+              <ArrowRight className="h-4 w-4" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={saving || photos.length < 2}
+              onClick={() => void handleComplete()}
+              className="inline-flex items-center gap-2 rounded-xl bg-[#A97C3F] px-5 py-2.5 text-xs font-bold text-white transition hover:bg-[#9C743C] focus-visible:ring-2 focus-visible:ring-[#A97C3F]/40 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <Play className="h-4 w-4" />
+              Complete My Profile
+            </button>
+          )}
         </div>
       </div>
+    </div>
   );
 }
