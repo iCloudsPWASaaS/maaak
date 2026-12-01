@@ -1,659 +1,564 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import type { LucideIcon } from "lucide-react";
 import {
-  BadgeCheck,
   Bookmark,
-  Compass,
-  Crown,
-  Heart,
-  MapPin,
-  MessageCircle,
-  Puzzle,
+  Check,
   RefreshCw,
-  Send,
+  ShieldCheck,
   Sparkles,
   Star,
   ThumbsDown,
   ThumbsUp,
-  User,
-  Users,
 } from "lucide-react";
 import { WatermarkedPhoto } from "@/components/SecurityProtectionLayer";
 
-interface MatchCardItem {
+type TabKey = "recommended" | "new" | "saved";
+
+interface ApiMatch {
   id: string;
   first_name: string;
-  username: string;
-  id_verified: boolean;
   age: number | null;
-  city: string;
-  postcode_area: string;
-  profession: string;
-  education_level: string;
-  religion: string;
-  religious_denomination: string;
-  relationship_status: string;
-  looking_for_intention?: string | null;
-  country?: string | null;
-  hobbies_interests?: string[];
+  city: string | null;
+  relationship_status: string | null;
   has_children: boolean;
-  children_count: string;
-  short_bio: string;
-  photos: { id: string; url: string; watermark?: string }[];
-  compatibility?: {
-    mutual_score: number;
-    is_gale_shapley_optimal?: boolean;
-    area_breakdown?: Record<string, number>;
-    match_reasons?: string[];
-  };
+  children_count: string | null;
+  photos?: { id: string; url: string; watermark?: string }[];
   my_action?: string | null;
+  compatibility?: {
+    mutual_score?: number | null;
+    match_reasons?: string[] | null;
+  } | null;
 }
 
-const MOBILE_TABS = [
-  { href: "/explore", label: "Discover", icon: Compass },
-  { href: "/matches", label: "Matches", icon: Heart },
-  { href: "/messages", label: "Messages", icon: MessageCircle },
-  { href: "/profile/wizard", label: "You", icon: User },
+interface TabDefinition {
+  key: TabKey;
+  label: string;
+  icon: LucideIcon;
+}
+
+const TABS: TabDefinition[] = [
+  { key: "recommended", label: "Recommended", icon: Star },
+  { key: "new", label: "New Matches", icon: Sparkles },
+  { key: "saved", label: "Saved", icon: Bookmark },
 ];
 
-function isLiked(action?: string | null) {
+const FALLBACK_REASONS = [
+  "Similar relationship goals",
+  "Aligned values and outlook",
+  "Compatible future plans",
+];
+
+const FOCUS_RING =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9A6A1E] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FFFBF5]";
+
+function isLikedAction(action?: string | null) {
   return action === "like" || action === "thumbs_up";
 }
 
-function isPassed(action?: string | null) {
-  return action === "dislike" || action === "thumbs_down";
+function isSavedAction(action?: string | null) {
+  return isLikedAction(action) || action === "bookmark";
 }
 
-export default function RecommendedMatchesPage() {
-  const [matches, setMatches] = useState<MatchCardItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [toast, setToast] = useState<string | null>(null);
-  const [pendingBookmark, setPendingBookmark] = useState<string | null>(null);
-  const [spotlightIndex, setSpotlightIndex] = useState(0);
-
-  async function loadMatches() {
-    setLoading(true);
-    const res = await fetch("/api/v1/matches/recommended");
-    if (res.ok) {
-      const json = await res.json();
-      setMatches(json.data?.recommended || []);
-    }
-    setLoading(false);
+function childrenLabel(match: ApiMatch) {
+  if (!match.has_children) return "No children";
+  const count = match.children_count ? String(match.children_count).trim() : "";
+  if (!count) return "Has children";
+  const numeric = Number(count);
+  if (Number.isFinite(numeric)) {
+    return `${count} ${numeric === 1 ? "child" : "children"}`;
   }
+  return `${count} ${count === "1" ? "child" : "children"}`;
+}
 
-  useEffect(() => {
-    loadMatches();
+export default function MyMatchesPage() {
+  const [matches, setMatches] = useState<ApiMatch[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<TabKey>("recommended");
+  const [dismissed, setDismissed] = useState<Set<string>>(() => new Set());
+  const [passing, setPassing] = useState<Set<string>>(() => new Set());
+  const [pendingBookmark, setPendingBookmark] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const loadMatches = useCallback(async (recalculate = false) => {
+    setError(null);
+    if (recalculate) {
+      try {
+        await fetch("/api/v1/matches/recalculate", { method: "POST" });
+      } catch {
+        // Recalculation is best-effort; still fetch the latest recommendations.
+      }
+    }
+
+    const res = await fetch("/api/v1/matches/recommended", {
+      cache: "no-store",
+    });
+    if (!res.ok) {
+      throw new Error("We couldn't load your matches. Please try again.");
+    }
+    const json = await res.json();
+    const items: ApiMatch[] = Array.isArray(json?.data?.recommended)
+      ? json.data.recommended
+      : [];
+    setMatches(items);
   }, []);
 
-  async function handleAction(
-    targetId: string,
-    type: "like" | "dislike" | "thumbs_up" | "thumbs_down",
-  ) {
-    const endpoint =
-      type === "like" || type === "thumbs_up"
-        ? `/api/v1/profiles/${targetId}/like`
-        : `/api/v1/profiles/${targetId}/dislike`;
-    const res = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: type }),
-    });
-    if (!res.ok) return;
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      try {
+        await loadMatches();
+      } catch (err) {
+        if (!cancelled) setError((err as Error).message);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [loadMatches]);
 
-    setMatches((current) =>
-      current.map((match) =>
-        match.id === targetId ? { ...match, my_action: type } : match,
-      ),
-    );
-    setToast(`Recorded ${type.replace("_", " ")}!`);
-    setTimeout(() => setToast(null), 3000);
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 2600);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  const available = useMemo(
+    () => matches.filter((match) => !dismissed.has(match.id)),
+    [matches, dismissed],
+  );
+
+  const counts: Record<TabKey, number> = {
+    recommended: available.length,
+    new: available.filter((match) => !match.my_action).length,
+    saved: available.filter((match) => isSavedAction(match.my_action)).length,
+  };
+
+  const visibleCards = useMemo(() => {
+    if (activeTab === "saved") {
+      return available.filter((match) => isSavedAction(match.my_action));
+    }
+    if (activeTab === "new") {
+      return available.filter((match) => !match.my_action);
+    }
+    return available;
+  }, [activeTab, available]);
+
+  function showToast(message: string) {
+    setToast(message);
   }
 
-  async function handleBookmark(targetId: string) {
-    setPendingBookmark(targetId);
+  function setAction(id: string, action: string | null) {
+    setMatches((current) =>
+      current.map((match) =>
+        match.id === id ? { ...match, my_action: action } : match,
+      ),
+    );
+  }
+
+  async function handleLike(match: ApiMatch) {
+    const liked = isLikedAction(match.my_action);
+    const previous = match.my_action ?? null;
+    setAction(match.id, liked ? null : "like");
 
     try {
-      const res = await fetch(`/api/v1/profiles/${targetId}/like`, {
+      const res = await fetch(`/api/v1/profiles/${match.id}/like`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: liked ? "none" : "like" }),
+      });
+      if (!res.ok) throw new Error();
+      showToast(liked ? "Like removed." : "Added to your likes.");
+    } catch {
+      setAction(match.id, previous);
+      showToast("Could not update like. Please try again.");
+    }
+  }
+
+  async function handleBookmark(match: ApiMatch) {
+    if (pendingBookmark === match.id) return;
+    setPendingBookmark(match.id);
+
+    try {
+      const res = await fetch(`/api/v1/profiles/${match.id}/like`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "bookmark" }),
       });
-
-      if (!res.ok) return;
+      if (!res.ok) throw new Error();
 
       const json = await res.json();
-      const removed = Boolean(json.data?.removed);
-      const nextAction = removed ? null : "bookmark";
-
-      setMatches((current) =>
-        current.map((match) =>
-          match.id === targetId ? { ...match, my_action: nextAction } : match,
-        ),
-      );
-      setToast(removed ? "Removed from bookmarks." : "Saved to your bookmarks.");
-      setTimeout(() => setToast(null), 3000);
+      const removed = Boolean(json?.data?.removed);
+      setAction(match.id, removed ? null : "bookmark");
+      showToast(removed ? "Removed from saved." : "Saved to your bookmarks.");
     } catch {
-      return;
+      showToast("Could not update saved profiles. Please try again.");
     } finally {
       setPendingBookmark(null);
     }
   }
 
-  async function handleSendIntro(targetId: string, name: string) {
-    const res = await fetch("/api/v1/requests", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        receiverId: targetId,
-        message: `Assalamu Alaikum ${name}, our compatibility and family values align closely—I would be honoured to introduce myself.`,
-      }),
-    });
-    const json = await res.json();
-    setToast(json.message || "Introduction request sent!");
-    setTimeout(() => setToast(null), 4000);
+  async function handlePass(match: ApiMatch) {
+    if (passing.has(match.id) || dismissed.has(match.id)) return;
+    setPassing((current) => new Set(current).add(match.id));
+
+    try {
+      const res = await fetch(`/api/v1/profiles/${match.id}/dislike`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "thumbs_down" }),
+      });
+      if (!res.ok) throw new Error();
+
+      setAction(match.id, "thumbs_down");
+      window.setTimeout(() => {
+        setDismissed((current) => new Set(current).add(match.id));
+        setPassing((current) => {
+          const next = new Set(current);
+          next.delete(match.id);
+          return next;
+        });
+        showToast("Profile passed.");
+      }, 320);
+    } catch {
+      setPassing((current) => {
+        const next = new Set(current);
+        next.delete(match.id);
+        return next;
+      });
+      showToast("Could not pass on this profile. Please try again.");
+    }
   }
 
-  const savedMatches = matches.filter(
-    (match) => isLiked(match.my_action) || match.my_action === "bookmark",
-  );
+  async function handleRefresh() {
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      await loadMatches(true);
+      setDismissed(new Set());
+      setPassing(new Set());
+      showToast("Your matches have been refreshed.");
+    } catch (err) {
+      setError((err as Error).message);
+      showToast("Could not refresh matches.");
+    } finally {
+      setRefreshing(false);
+    }
+  }
 
-  useEffect(() => {
-    setSpotlightIndex((current) =>
-      current >= savedMatches.length ? 0 : current,
-    );
-  }, [savedMatches.length]);
+  async function handleRetry() {
+    setLoading(true);
+    try {
+      await loadMatches();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  }
 
-  useEffect(() => {
-    if (savedMatches.length <= 1) return;
-
-    const interval = window.setInterval(() => {
-      setSpotlightIndex((current) => (current + 1) % savedMatches.length);
-    }, 5000);
-
-    return () => window.clearInterval(interval);
-  }, [savedMatches.length]);
-
-  const topMatch =
-    savedMatches[
-      Math.min(spotlightIndex, Math.max(savedMatches.length - 1, 0))
-    ] || null;
-  const mobileBookmarked = topMatch?.my_action === "bookmark";
-  const mobileLiked = isLiked(topMatch?.my_action);
-  const mobilePassed = isPassed(topMatch?.my_action);
-  const mobileScore = topMatch?.compatibility?.mutual_score ?? 92;
-  const mobileIntention = topMatch?.looking_for_intention || "Marriage";
-  const mobileParenthood = topMatch?.has_children
-    ? `Single parent (${topMatch.children_count || "1"} ${topMatch.children_count === "1" || !topMatch.children_count ? "child" : "children"})`
-    : "No children";
-  const mobileInterests = topMatch?.hobbies_interests?.length
-    ? topMatch.hobbies_interests.slice(0, 4)
-    : ["Faith & Values", "Family Oriented", "Outdoors", "Learning"];
+  function handleTabKeyDown(event: React.KeyboardEvent, index: number) {
+    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+    event.preventDefault();
+    const direction = event.key === "ArrowRight" ? 1 : -1;
+    const nextIndex = (index + direction + TABS.length) % TABS.length;
+    const nextKey = TABS[nextIndex].key;
+    setActiveTab(nextKey);
+    document.getElementById(`matches-tab-${nextKey}`)?.focus();
+  }
 
   return (
-    <div>
+    <div className="space-y-8 pt-6 lg:pt-0">
       {toast && (
-        <div className="fixed right-6 bottom-20 z-50 rounded-full border border-[#C59B5F] bg-[#14110E] px-5 py-3 text-xs font-semibold text-[#DFBE8A] shadow-xl">
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed right-4 bottom-24 z-50 rounded-full border border-[#9A6A1E]/40 bg-[#1E1610] px-5 py-3 text-xs font-semibold text-[#F4ECDF] shadow-xl sm:right-6 lg:bottom-6"
+        >
           {toast}
         </div>
       )}
 
-      <div className="-mx-4 space-y-4 bg-[#14110E] px-4 pt-3 pb-6 text-[#FAF6F0] sm:-mx-6 sm:px-6 lg:hidden">
-        <div className="grid grid-cols-4 gap-2">
-          {MOBILE_TABS.map((tab, index) => {
-            const Icon = tab.icon;
-            const active = index === 0;
-            return (
-              <Link
-                key={tab.href}
-                href={tab.href}
-                className={`flex items-center justify-center gap-1.5 rounded-full px-2 py-2 text-[11px] font-semibold transition ${
-                  active
-                    ? "bg-gradient-to-r from-[#C59B5F] to-[#DFBE8A] text-[#14110E]"
-                    : "border border-white/15 text-white/70"
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                <span>{tab.label}</span>
-              </Link>
-            );
-          })}
-        </div>
-
-        {loading ? (
-          <div className="h-[560px] animate-pulse rounded-[2rem] bg-[#1F1A16]" />
-        ) : topMatch ? (
-          <div className="overflow-hidden rounded-[2rem] bg-[#F3E9DC] text-[#1A1612] shadow-2xl">
-            <div className="relative h-[52vh] min-h-[340px] max-h-[460px]">
-              <WatermarkedPhoto
-                src={
-                  topMatch.photos?.[0]?.url ||
-                  "https://images.unsplash.com/photo-1583391733956-3750e0ff4e8b?auto=format&fit=crop&w=900&q=80"
-                }
-                alt={topMatch.first_name}
-                watermarkText={topMatch.photos?.[0]?.watermark || "MA'AAK PROTECTED"}
-                className="h-full w-full"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/10 to-black/25" />
-              <div className="absolute top-4 left-4 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#C59B5F] to-[#DFBE8A] px-3 py-1.5 text-[11px] font-bold text-[#14110E] shadow">
-                <Crown className="h-3.5 w-3.5" />
-                Premium
-              </div>
-              <button
-                type="button"
-                aria-label={mobileBookmarked ? "Remove bookmark" : "Save profile"}
-                aria-pressed={mobileBookmarked}
-                title={mobileBookmarked ? "Remove bookmark" : "Save profile"}
-                disabled={pendingBookmark === topMatch.id}
-                onClick={() => handleBookmark(topMatch.id)}
-                className={`absolute top-4 right-4 rounded-full border p-2.5 text-white backdrop-blur disabled:opacity-50 ${
-                  mobileBookmarked
-                    ? "border-[#DFBE8A] bg-[#C59B5F]"
-                    : "border-white/30 bg-black/40"
-                }`}
-              >
-                <Bookmark
-                  className={`h-4 w-4 ${mobileBookmarked ? "fill-current" : ""}`}
-                />
-              </button>
-              <div className="absolute right-5 bottom-6 left-5 text-white">
-                <div className="flex items-center gap-2">
-                  <h2 className="font-serif text-3xl font-semibold">
-                    {topMatch.first_name}, {topMatch.age}
-                  </h2>
-                  {topMatch.id_verified && (
-                    <BadgeCheck className="h-5 w-5 text-[#DFBE8A]" />
-                  )}
-                </div>
-                <p className="mt-1 flex items-center gap-1.5 text-xs text-white/85">
-                  <MapPin className="h-3.5 w-3.5" />
-                  {topMatch.city || "London"}, {topMatch.country || "UK"} · within 15 miles
-                </p>
-              </div>
-            </div>
-
-            <div className="relative -mt-8 rounded-t-[2rem] bg-[#F3E9DC] px-5 pt-6 pb-6 shadow-[0_-8px_24px_rgba(0,0,0,0.12)]">
-              <div className="grid grid-cols-3 divide-x divide-[#DCCBB4]">
-                <div className="px-1 text-center">
-                  <div className="mx-auto flex h-9 w-9 items-center justify-center rounded-full border border-[#C59B5F]/40 bg-white/70">
-                    <Heart className="h-4 w-4 text-[#9C743C]" />
-                  </div>
-                  <p className="mt-2 text-[9px] font-semibold uppercase tracking-wide text-[#8C6D3F]">
-                    Relationship Intentions
-                  </p>
-                  <p className="mt-0.5 text-[11px] font-semibold text-[#1A1612]">
-                    {mobileIntention}
-                  </p>
-                </div>
-                <div className="px-1 text-center">
-                  <div className="mx-auto flex h-9 w-9 items-center justify-center rounded-full border border-[#C59B5F]/40 bg-white/70">
-                    <Users className="h-4 w-4 text-[#9C743C]" />
-                  </div>
-                  <p className="mt-2 text-[9px] font-semibold uppercase tracking-wide text-[#8C6D3F]">
-                    Parenthood
-                  </p>
-                  <p className="mt-0.5 text-[11px] font-semibold text-[#1A1612]">
-                    {mobileParenthood}
-                  </p>
-                </div>
-                <div className="px-1 text-center">
-                  <div className="mx-auto flex h-9 w-9 items-center justify-center rounded-full border border-[#C59B5F]/40 bg-white/70">
-                    <Puzzle className="h-4 w-4 text-[#9C743C]" />
-                  </div>
-                  <p className="mt-2 text-[9px] font-semibold uppercase tracking-wide text-[#8C6D3F]">
-                    Compatibility
-                  </p>
-                  <p className="mt-0.5 text-[11px] font-semibold text-[#1A1612]">
-                    High match ({mobileScore}%)
-                  </p>
-                </div>
-              </div>
-
-              <div className="my-5 h-px bg-[#DCCBB4]" />
-
-              <h3 className="font-serif text-lg font-semibold text-[#1A1612]">
-                About Me
-              </h3>
-              <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-[#5C5346]">
-                {topMatch.short_bio ||
-                  "A thoughtful, faith-centred partner seeking a meaningful marriage."}
-              </p>
-
-              <div className="mt-4 flex flex-wrap gap-2">
-                {mobileInterests.map((interest) => (
-                  <span
-                    key={interest}
-                    className="inline-flex items-center gap-1 rounded-full border border-[#C59B5F]/30 bg-[#E8D8C3] px-3 py-1.5 text-[11px] font-medium text-[#6E5229]"
-                  >
-                    <Sparkles className="h-3 w-3" />
-                    {interest}
-                  </span>
-                ))}
-              </div>
-
-              <div className="mt-6 flex items-center justify-center gap-6">
-                <button
-                  type="button"
-                  aria-label="Dislike"
-                  aria-pressed={mobilePassed}
-                  onClick={() => handleAction(topMatch.id, "dislike")}
-                  className={`flex h-12 w-12 items-center justify-center rounded-full border shadow transition ${
-                    mobilePassed
-                      ? "border-[#C65B5B] bg-[#FEF3F3] text-[#C65B5B]"
-                      : "border-[#E5DEC9] bg-white text-[#1A1612]"
-                  }`}
-                >
-                  <ThumbsDown
-                    className={`h-5 w-5 ${mobilePassed ? "fill-current" : ""}`}
-                  />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Like"
-                  aria-pressed={mobileLiked}
-                  onClick={() => handleAction(topMatch.id, "like")}
-                  className={`flex h-16 w-16 items-center justify-center rounded-full text-white shadow-lg transition ${
-                    mobileLiked
-                      ? "bg-[#2F8B4E]"
-                      : "bg-gradient-to-br from-[#C59B5F] to-[#DFBE8A]"
-                  }`}
-                >
-                  <ThumbsUp
-                    className={`h-7 w-7 ${mobileLiked ? "fill-current" : ""}`}
-                  />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Send message"
-                  onClick={() => handleSendIntro(topMatch.id, topMatch.first_name)}
-                  className="flex h-12 w-12 items-center justify-center rounded-full border border-[#E5DEC9] bg-white text-[#1A1612] shadow"
-                >
-                  <Send className="h-5 w-5" />
-                </button>
-              </div>
-            </div>
-          </div>
-        ) : (
-          <div className="rounded-[2rem] bg-[#F3E9DC] p-8 text-center">
-            <p className="font-serif text-lg font-semibold text-[#1A1612]">
-              No saved profiles yet
-            </p>
-            <p className="mt-1 text-xs text-[#665C4E]">
-              Like or bookmark a profile and it will appear here.
-            </p>
-          </div>
-        )}
-      </div>
-
-      <div className="hidden space-y-8 lg:block">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <header className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="font-serif text-3xl font-semibold text-[#1A1612] sm:text-4xl">
-            Your Saved &amp; Liked Profiles
+          <h1 className="text-[32px] leading-tight font-bold tracking-tight text-[#1E1610] sm:text-[40px]">
+            My Matches
           </h1>
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#6B5D4F]">
+            Discover people who share your values, relationship goals and vision
+            for the future.
+          </p>
         </div>
+
         <button
           type="button"
-          onClick={async () => {
-            await fetch("/api/v1/matches/recalculate", { method: "POST" });
-            loadMatches();
-          }}
-          className="inline-flex items-center gap-2 rounded-full bg-[#14110E] px-5 py-2.5 text-xs font-semibold text-[#DFBE8A]"
+          onClick={handleRefresh}
+          disabled={refreshing}
+          aria-busy={refreshing}
+          className={`inline-flex shrink-0 items-center justify-center gap-2 self-start rounded-full bg-[#1E1610] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#2A2018] disabled:cursor-not-allowed disabled:opacity-80 sm:self-center ${FOCUS_RING}`}
         >
-          <RefreshCw className="h-3.5 w-3.5" />
-          <span>Run Gale-Shapley Engine</span>
+          <RefreshCw
+            className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`}
+            aria-hidden="true"
+          />
+          <span>{refreshing ? "Refreshing..." : "Refresh Matches"}</span>
         </button>
+      </header>
+
+      <div
+        role="tablist"
+        aria-label="Match categories"
+        className="flex flex-wrap gap-3"
+      >
+        {TABS.map((tab, index) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.key;
+          return (
+            <button
+              key={tab.key}
+              id={`matches-tab-${tab.key}`}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              aria-controls="matches-grid"
+              tabIndex={active ? 0 : -1}
+              onClick={() => setActiveTab(tab.key)}
+              onKeyDown={(event) => handleTabKeyDown(event, index)}
+              className={`inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold transition ${FOCUS_RING} ${
+                active
+                  ? "bg-[#9A6A1E] text-white shadow-sm hover:bg-[#84590F]"
+                  : "bg-[#F1E9DC] text-[#1E1610] hover:bg-[#E8DDCB]"
+              }`}
+            >
+              <Icon
+                className={`h-4 w-4 ${active ? "fill-current" : ""}`}
+                aria-hidden="true"
+              />
+              <span>
+                {tab.label} ({counts[tab.key]})
+              </span>
+            </button>
+          );
+        })}
       </div>
 
-      {/* Saved profile spotlight */}
-      {topMatch && (
-        <div className="overflow-hidden rounded-3xl border border-[#E5DEC9] bg-white shadow-sm">
-          <div className="grid items-center gap-6 lg:grid-cols-12">
-            <div className="relative h-72 sm:h-80 lg:col-span-6">
-              <WatermarkedPhoto
-                src={
-                  topMatch.photos?.[0]?.url ||
-                  "https://images.unsplash.com/photo-1583391733956-3750e0ff4e8b?auto=format&fit=crop&w=900&q=80"
-                }
-                alt={topMatch.first_name}
-                className="h-full w-full"
-                fit="contain"
-                showWatermark={false}
-              />
-            </div>
-
-            <div className="p-5 sm:p-6 lg:col-span-6">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#C59B5F] px-3 py-1 text-xs font-bold text-[#14110E]">
-                  <Sparkles className="h-3.5 w-3.5" /> Saved Profile
-                  {savedMatches.length > 1
-                    ? ` ${spotlightIndex + 1}/${savedMatches.length}`
-                    : ""}
-                </span>
-                <span className="rounded-full border border-[#C59B5F]/50 px-3 py-1 text-xs font-semibold text-[#9C743C]">
-                  {topMatch.compatibility?.mutual_score ?? 95}% Mutual
-                  Compatibility
-                </span>
-              </div>
-
-              <h2 className="mt-3 font-serif text-2xl font-semibold text-[#1A1612] sm:text-3xl">
-                {topMatch.first_name}
-                {topMatch.age ? `, ${topMatch.age}` : ""}
-              </h2>
-              <p className="mt-1 text-xs text-[#665C4E]">
-                {topMatch.city} ({topMatch.postcode_area}) •{" "}
-                {topMatch.profession} • {topMatch.relationship_status} •{" "}
-                {topMatch.has_children
-                  ? `Parent of ${topMatch.children_count}`
-                  : "No children"}
-              </p>
-
-              <p className="mt-3 text-xs leading-relaxed text-[#4A4238] sm:text-sm">
-                {topMatch.short_bio}
-              </p>
-
-              {topMatch.compatibility?.area_breakdown && (
-                <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-                  {Object.entries(topMatch.compatibility.area_breakdown).map(
-                    ([area, val]) => (
-                      <div
-                        key={area}
-                        className="rounded-xl border border-[#E5DEC9] bg-[#FBF7F2] px-3 py-2"
-                      >
-                        <div className="text-[10px] uppercase text-[#665C4E]">
-                          {area.replace("_", " ")}
-                        </div>
-                        <div className="font-serif text-lg font-bold text-[#9C743C]">
-                          {val}%
-                        </div>
-                      </div>
-                    ),
-                  )}
-                </div>
-              )}
-
-              <div className="mt-5 flex flex-wrap gap-3">
-                <Link
-                  href={`/profiles/${topMatch.id}`}
-                  className="rounded-full bg-gradient-to-r from-[#C59B5F] to-[#DFBE8A] px-6 py-2.5 text-xs font-bold text-[#14110E]"
-                >
-                  View Full Profile
-                </Link>
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleSendIntro(topMatch.id, topMatch.first_name)
-                  }
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[#C59B5F] px-5 py-2.5 text-xs font-semibold text-[#9C743C]"
-                >
-                  <Send className="h-3.5 w-3.5" />
-                  <span>Send Introduction Request</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Saved and liked profiles */}
-      {loading ? (
-        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          <div className="h-80 animate-pulse rounded-3xl bg-[#EFE8DC]" />
-          <div className="h-80 animate-pulse rounded-3xl bg-[#EFE8DC]" />
-          <div className="h-80 animate-pulse rounded-3xl bg-[#EFE8DC]" />
-        </div>
-      ) : savedMatches.length === 0 ? (
-        <div className="rounded-3xl border border-[#E5DEC9] bg-white p-10 text-center">
-          <p className="font-serif text-xl font-semibold text-[#1A1612]">
-            No saved profiles yet
-          </p>
-          <p className="mt-1 text-xs text-[#665C4E]">
-            Like or bookmark a profile and it will appear here.
-          </p>
-        </div>
-      ) : (
-        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {savedMatches.map((m) => (
+      <section
+        id="matches-grid"
+        role="tabpanel"
+        aria-busy={refreshing || loading}
+        className={`grid grid-cols-1 gap-6 transition duration-300 sm:grid-cols-2 xl:grid-cols-3 ${
+          refreshing ? "opacity-60" : "opacity-100"
+        }`}
+      >
+        {loading ? (
+          Array.from({ length: 6 }).map((_, index) => (
             <div
-              key={m.id}
-              className="flex flex-col overflow-hidden rounded-2xl border border-[#E8E0D4] bg-white shadow-[0_8px_24px_rgba(64,45,22,0.05)] transition hover:shadow-[0_14px_32px_rgba(64,45,22,0.1)]"
+              key={index}
+              className="overflow-hidden rounded-2xl bg-[#FFFBF5] shadow-[0_4px_16px_rgba(64,45,22,0.06)]"
             >
-              <div className="relative aspect-[4/5] w-full overflow-hidden">
-                <WatermarkedPhoto
-                  src={
-                    m.photos?.[0]?.url ||
-                    "https://images.unsplash.com/photo-1583391733956-3750e0ff4e8b?auto=format&fit=crop&w=900&q=80"
-                  }
-                  alt={`${m.first_name}'s profile`}
-                  watermarkText={m.photos?.[0]?.watermark || "MA'AAK VERIFIED"}
-                  className="h-full w-full"
-                />
-                <div className="absolute top-3 right-3 left-3 flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 text-[10px] font-bold text-[#3D362D] shadow-sm">
-                    <Star className="h-3 w-3 fill-[#A97C3F] text-[#A97C3F]" />
-                    Recommended
-                  </span>
-                  <span className="rounded-full bg-[#A97C3F] px-2.5 py-1 text-[10px] font-bold text-white shadow-sm">
-                    {m.compatibility?.mutual_score ?? 90}% Match
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex flex-1 flex-col p-4">
-                <h3 className="font-serif text-lg font-bold text-[#201A14]">
-                  {m.first_name}
-                  {m.age ? `, ${m.age}` : ""}
-                </h3>
-                <p className="mt-1 flex items-start gap-1.5 text-[11px] leading-relaxed text-[#6B6155]">
-                  <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#A97C3F]" />
-                  <span>
-                    {m.city} ({m.postcode_area}) · {m.relationship_status} ·{" "}
-                    {m.has_children ? `Parent of ${m.children_count}` : "No children"}
-                  </span>
-                </p>
-                <p className="mt-3 line-clamp-2 text-[11px] leading-relaxed text-[#5C5346]">
-                  {m.short_bio}
-                </p>
-                <div className="mt-3 flex flex-wrap gap-1.5">
-                  {(m.compatibility?.match_reasons || []).map((r, i) => (
-                    <span
-                      key={i}
-                      className="rounded-full bg-[#FAF6F0] px-2.5 py-1 text-[10px] font-medium text-[#8C6D3F]"
-                    >
-                      ✓ {r}
-                    </span>
-                  ))}
-                </div>
-              </div>
-
-              <div className="mt-auto flex items-center justify-between gap-2 border-t border-[#EFE7DC] px-4 py-3.5">
-                <div className="flex items-center gap-2">
-                  <Link
-                    href={`/profiles/${m.id}`}
-                    className="rounded-full border border-[#E8E0D4] px-3.5 py-1.5 text-[11px] font-bold text-[#201A14]"
-                  >
-                    Details
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => handleSendIntro(m.id, m.first_name)}
-                    className="rounded-full bg-[#A97C3F] px-3.5 py-1.5 text-[11px] font-bold text-white transition hover:bg-[#956B35]"
-                  >
-                    Send Intro
-                  </button>
-                </div>
-
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => handleAction(m.id, "thumbs_up")}
-                    title="Thumbs Up"
-                    aria-label="Thumbs Up"
-                    aria-pressed={isLiked(m.my_action)}
-                    className={`flex h-9 w-9 items-center justify-center rounded-full border transition ${
-                      isLiked(m.my_action)
-                        ? "border-[#2F8B4E] bg-[#DFF2E5]"
-                        : "border-[#BFE3C8] bg-[#F0FAF2] hover:bg-[#E2F5E7]"
-                    }`}
-                  >
-                    <ThumbsUp
-                      className={`h-3.5 w-3.5 text-[#2F8B4E] ${
-                        isLiked(m.my_action) ? "fill-current" : ""
-                      }`}
-                    />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleAction(m.id, "thumbs_down")}
-                    title="Thumbs Down"
-                    aria-label="Thumbs Down"
-                    aria-pressed={isPassed(m.my_action)}
-                    className={`flex h-9 w-9 items-center justify-center rounded-full border transition ${
-                      isPassed(m.my_action)
-                        ? "border-[#C65B5B] bg-[#F9DFDF]"
-                        : "border-[#F2CBCB] bg-[#FEF3F3] hover:bg-[#FCE7E7]"
-                    }`}
-                  >
-                    <ThumbsDown
-                      className={`h-3.5 w-3.5 text-[#C65B5B] ${
-                        isPassed(m.my_action) ? "fill-current" : ""
-                      }`}
-                    />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleBookmark(m.id)}
-                    aria-label={
-                      m.my_action === "bookmark"
-                        ? "Remove bookmark"
-                        : "Save profile"
-                    }
-                    aria-pressed={m.my_action === "bookmark"}
-                    title={
-                      m.my_action === "bookmark"
-                        ? "Remove bookmark"
-                        : "Save profile"
-                    }
-                    disabled={pendingBookmark === m.id}
-                    className={`rounded-full border p-2 disabled:opacity-50 ${
-                      m.my_action === "bookmark"
-                        ? "border-[#A97C3F] bg-[#F3E3CB] text-[#8B632F]"
-                        : "border-[#E5DEC9] text-[#9C743C] hover:border-[#C59B5F]"
-                    }`}
-                  >
-                    <Bookmark
-                      className={`h-3.5 w-3.5 ${
-                        m.my_action === "bookmark" ? "fill-current" : ""
-                      }`}
-                    />
-                  </button>
-                </div>
+              <div className="aspect-[4/5] w-full animate-pulse bg-[#EFE8DC]" />
+              <div className="space-y-3 p-5">
+                <div className="h-6 w-1/2 animate-pulse rounded bg-[#EFE8DC]" />
+                <div className="h-3 w-3/4 animate-pulse rounded bg-[#EFE8DC]" />
+                <div className="h-3 w-1/3 animate-pulse rounded bg-[#EFE8DC]" />
+                <div className="h-3 w-2/3 animate-pulse rounded bg-[#EFE8DC]" />
+                <div className="h-3 w-3/5 animate-pulse rounded bg-[#EFE8DC]" />
               </div>
             </div>
-          ))}
+          ))
+        ) : error ? (
+          <div className="col-span-full rounded-2xl border border-[#E6D9C6] bg-[#FFFBF5] p-10 text-center">
+            <p className="text-base font-bold text-[#1E1610]">
+              We couldn&apos;t load your matches
+            </p>
+            <p className="mt-1 text-sm text-[#6B5D4F]">{error}</p>
+            <button
+              type="button"
+              onClick={handleRetry}
+              className={`mt-4 inline-flex items-center gap-2 rounded-full bg-[#9A6A1E] px-5 py-2.5 text-xs font-bold text-white transition hover:bg-[#84590F] ${FOCUS_RING}`}
+            >
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              Try again
+            </button>
+          </div>
+        ) : visibleCards.length === 0 ? (
+          <div className="col-span-full rounded-2xl border border-dashed border-[#E6D9C6] bg-[#FFFBF5] p-10 text-center">
+            <p className="text-base font-bold text-[#1E1610]">
+              {activeTab === "saved"
+                ? "No saved matches yet"
+                : activeTab === "new"
+                  ? "No new matches right now"
+                  : "No matches to show"}
+            </p>
+            <p className="mt-1 text-sm text-[#6B5D4F]">
+              {activeTab === "saved"
+                ? "Tap the bookmark on a profile to save it here."
+                : "Try refreshing your matches to see more people."}
+            </p>
+          </div>
+        ) : (
+          visibleCards.map((match) => {
+            const isLiked = isLikedAction(match.my_action);
+            const isSaved = isSavedAction(match.my_action);
+            const isPassing = passing.has(match.id);
+            const score = Math.round(
+              Number(match.compatibility?.mutual_score ?? 0),
+            );
+            const reasons = (match.compatibility?.match_reasons ?? [])
+              .filter(Boolean)
+              .slice(0, 3);
+            const displayReasons = reasons.length ? reasons : FALLBACK_REASONS;
+            const meta = [
+              match.city,
+              match.relationship_status,
+              childrenLabel(match),
+            ]
+              .filter(Boolean)
+              .join(" • ");
+
+            return (
+              <article
+                key={match.id}
+                className={`flex min-w-0 flex-col overflow-hidden rounded-2xl bg-[#FFFBF5] shadow-[0_4px_16px_rgba(64,45,22,0.06)] transition duration-300 hover:-translate-y-0.5 hover:shadow-[0_14px_32px_rgba(64,45,22,0.12)] ${
+                  isPassing ? "pointer-events-none scale-95 opacity-0" : ""
+                }`}
+              >
+                <div className="relative aspect-[4/5] w-full overflow-hidden">
+                  <WatermarkedPhoto
+                    src={
+                      match.photos?.[0]?.url ||
+                      "https://images.unsplash.com/photo-1583391733956-3750e0ff4e8b?auto=format&fit=crop&w=900&q=80"
+                    }
+                    alt={`Profile photo of ${match.first_name}`}
+                    className="h-full w-full"
+                    showWatermark={false}
+                  />
+                  <span className="absolute right-3 bottom-3 rounded-full bg-[#9A6A1E] px-3 py-1 text-xs font-bold text-white shadow-sm">
+                    {score}% Match
+                  </span>
+                </div>
+
+                <div className="flex flex-1 flex-col p-5">
+                  <h2 className="text-[22px] leading-tight font-bold text-[#1E1610]">
+                    {match.first_name}
+                    {match.age ? `, ${match.age}` : ""}
+                  </h2>
+                  <p className="mt-1 text-[13px] leading-relaxed text-[#6B5D4F] break-words">
+                    {meta}
+                  </p>
+
+                  <p className="mt-4 text-sm font-bold text-[#9A6A1E]">
+                    Why you may connect
+                  </p>
+                  <ul className="mt-2.5 space-y-2">
+                    {displayReasons.map((reason) => (
+                      <li
+                        key={reason}
+                        className="flex items-start gap-2 text-sm leading-snug text-[#3D362D]"
+                      >
+                        <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#E7EFDD]">
+                          <Check
+                            className="h-3 w-3 text-[#5F7A3F]"
+                            strokeWidth={3}
+                            aria-hidden="true"
+                          />
+                        </span>
+                        <span className="break-words">{reason}</span>
+                      </li>
+                    ))}
+                  </ul>
+
+                  <div className="mt-auto flex flex-wrap items-center gap-2 pt-5">
+                    <Link
+                      href={`/profiles/${match.id}`}
+                      className={`inline-flex items-center justify-center rounded-full bg-[#9A6A1E] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#84590F] ${FOCUS_RING}`}
+                    >
+                      View Profile
+                    </Link>
+
+                    <div className="ml-auto flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleLike(match)}
+                        title={isLiked ? "Remove like" : "Like this profile"}
+                        aria-label={
+                          isLiked ? "Remove like" : "Like this profile"
+                        }
+                        aria-pressed={isLiked}
+                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border transition ${FOCUS_RING} ${
+                          isLiked
+                            ? "border-[#4CAF7A] bg-[#4CAF7A] text-white"
+                            : "border-[#4CAF7A]/50 bg-[#EAF6EF] text-[#4CAF7A] hover:bg-[#DDF1E5]"
+                        }`}
+                      >
+                        <ThumbsUp
+                          className={`h-4 w-4 ${isLiked ? "fill-current" : ""}`}
+                          aria-hidden="true"
+                        />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handlePass(match)}
+                        title="Pass on this profile"
+                        aria-label="Pass on this profile"
+                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#E5645A]/50 bg-[#FDECEA] text-[#E5645A] transition hover:bg-[#FBE0DD] ${FOCUS_RING}`}
+                      >
+                        <ThumbsDown className="h-4 w-4" aria-hidden="true" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleBookmark(match)}
+                        title={isSaved ? "Remove bookmark" : "Save profile"}
+                        aria-label={
+                          isSaved ? "Remove bookmark" : "Save profile"
+                        }
+                        aria-pressed={isSaved}
+                        disabled={pendingBookmark === match.id}
+                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border transition disabled:opacity-60 ${FOCUS_RING} ${
+                          isSaved
+                            ? "border-[#9A6A1E] bg-[#9A6A1E] text-white"
+                            : "border-[#9A6A1E]/50 bg-[#F7F1E7] text-[#9A6A1E] hover:bg-[#F1E4CC]"
+                        }`}
+                      >
+                        <Bookmark
+                          className={`h-4 w-4 ${isSaved ? "fill-current" : ""}`}
+                          aria-hidden="true"
+                        />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </article>
+            );
+          })
+        )}
+      </section>
+
+      <div className="flex items-start gap-4 rounded-[14px] bg-[#F4ECDF] p-5">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#9A6A1E]/10">
+          <ShieldCheck
+            className="h-6 w-6 text-[#9A6A1E]"
+            aria-hidden="true"
+          />
+        </span>
+        <div>
+          <h2 className="text-base font-bold text-[#1E1610]">
+            A Community Built on Trust
+          </h2>
+          <p className="mt-1 text-sm leading-relaxed text-[#6B5D4F]">
+            Every member on Ma&apos;aak completes identity and age verification
+            before connecting with others.
+          </p>
         </div>
-      )}
       </div>
     </div>
   );
