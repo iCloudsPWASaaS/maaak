@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useId, useMemo, useState } from "react";
-import { Check, Search, X } from "lucide-react";
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Check, ChevronDown, Search, X } from "lucide-react";
 
 export type WizardOption = {
   value: string;
@@ -43,11 +43,13 @@ export function WizardSection({
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#F2EBE0] text-[#9C743C]">
           <Icon className="h-[18px] w-[18px]" />
         </div>
-        <div>
-          <h2 className="font-serif text-lg font-bold text-[#201A14]">
+        <div className="min-w-0 flex-1">
+          <h2 className="font-serif text-lg font-bold leading-tight break-words text-[#201A14]">
             {title}
           </h2>
-          <p className="mt-0.5 text-xs text-[#6B6155]">{description}</p>
+          <p className="mt-2 text-xs leading-5 break-words text-[#6B6155]">
+            {description}
+          </p>
         </div>
       </div>
       <div className="grid gap-5 sm:grid-cols-2">{children}</div>
@@ -305,6 +307,151 @@ export function WizardChips({
   );
 }
 
+export function WizardSearchableSelect({
+  label,
+  value,
+  options,
+  onChange,
+  hint,
+  required,
+  placeholder = "Select an option",
+  full = true,
+}: {
+  label: string;
+  value: string;
+  options: WizardOption[];
+  onChange: (value: string) => void;
+  hint?: string;
+  required?: boolean;
+  placeholder?: string;
+  full?: boolean;
+}) {
+  const id = useId();
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function handlePointerDown(event: PointerEvent) {
+      if (!containerRef.current?.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setOpen(false);
+    }
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open]);
+
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return options.filter(
+      (option) =>
+        !needle ||
+        option.label.toLowerCase().includes(needle) ||
+        (option.group || "").toLowerCase().includes(needle),
+    );
+  }, [options, query]);
+
+  const selected = options.find((option) => option.value === value);
+
+  function choose(option: WizardOption) {
+    onChange(option.value);
+    setQuery("");
+    setOpen(false);
+  }
+
+  return (
+    <WizardFieldShell
+      id={id}
+      label={label}
+      hint={hint}
+      required={required}
+      full={full}
+    >
+      <div ref={containerRef} className="relative">
+        <button
+          type="button"
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          aria-labelledby={id}
+          onClick={() => setOpen((current) => !current)}
+          className={`${controlClass} flex items-center justify-between gap-3 text-left`}
+        >
+          <span className={selected ? undefined : "text-[#8B8072]"}>
+            {selected?.label || placeholder}
+          </span>
+          <ChevronDown
+            className={`h-4 w-4 shrink-0 text-[#6B6155] transition ${open ? "rotate-180" : ""}`}
+          />
+        </button>
+
+        {open && (
+          <div className="absolute z-30 mt-1 w-full overflow-hidden rounded-xl border border-[#E8E0D4] bg-white shadow-[0_12px_32px_rgba(32,26,20,0.16)]">
+            <div className="relative border-b border-[#E8E0D4] p-2">
+              <Search className="absolute top-1/2 left-5 h-3.5 w-3.5 -translate-y-1/2 text-[#6B6155]" />
+              <input
+                autoFocus
+                value={query}
+                aria-label={`Search ${label}`}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Type to filter..."
+                className="w-full rounded-lg border border-[#E8E0D4] bg-[#FBF7F2] py-2 pr-3 pl-9 text-xs outline-none focus:border-[#A97C3F] focus:bg-white"
+              />
+            </div>
+            <div
+              role="listbox"
+              aria-labelledby={id}
+              className="max-h-56 overflow-y-auto p-1.5"
+            >
+              {filtered.map((option) => {
+                const active = option.value === value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    role="option"
+                    aria-selected={active}
+                    onClick={() => choose(option)}
+                    className={`flex w-full items-start gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition ${
+                      active
+                        ? "bg-[#F2EBE0] text-[#201A14]"
+                        : "text-[#201A14] hover:bg-[#FBF7F2]"
+                    }`}
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block leading-4">{option.label}</span>
+                      {option.group && (
+                        <span className="mt-0.5 block text-[10px] text-[#8B8072]">
+                          {option.group}
+                        </span>
+                      )}
+                    </span>
+                    {active && (
+                      <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#A97C3F]" />
+                    )}
+                  </button>
+                );
+              })}
+              {filtered.length === 0 && (
+                <span className="block px-2.5 py-3 text-[11px] text-[#6B6155]">
+                  No options found.
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </WizardFieldShell>
+  );
+}
+
 export function WizardSearchableChips({
   label,
   values,
@@ -317,33 +464,89 @@ export function WizardSearchableChips({
   label: string;
   values: string[];
   options: WizardOption[];
-  max: number;
+  max?: number;
   onChange: (values: string[]) => void;
   hint?: string;
   required?: boolean;
 }) {
   const id = useId();
   const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function handlePointerDown(event: PointerEvent) {
+      if (!containerRef.current?.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setOpen(false);
+    }
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open]);
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return options.filter(
       (option) =>
-        !values.includes(option.value) &&
-        (!needle ||
-          option.label.toLowerCase().includes(needle) ||
-          (option.group || "").toLowerCase().includes(needle)),
+        !needle ||
+        option.label.toLowerCase().includes(needle) ||
+        (option.group || "").toLowerCase().includes(needle),
     );
-  }, [options, query, values]);
+  }, [options, query]);
+
+  const atLimit = max !== undefined && values.length >= max;
 
   function toggle(value: string) {
     if (values.includes(value)) {
       onChange(values.filter((item) => item !== value));
       return;
     }
-    if (values.length >= max) return;
+    if (atLimit) return;
     onChange([...values, value]);
   }
+
+  function renderOption(option: WizardOption) {
+    const active = values.includes(option.value);
+    const disabled = !active && atLimit;
+    return (
+      <button
+        key={option.value}
+        type="button"
+        role="option"
+        aria-selected={active}
+        disabled={disabled}
+        onClick={() => toggle(option.value)}
+        className={`flex w-full items-start gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition ${
+          active
+            ? "bg-[#F2EBE0] text-[#201A14]"
+            : "text-[#201A14] hover:bg-[#FBF7F2]"
+        } disabled:cursor-not-allowed disabled:opacity-40`}
+      >
+        <span
+          className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+            active
+              ? "border-[#A97C3F] bg-[#A97C3F] text-white"
+              : "border-[#C9BDAA] bg-white"
+          }`}
+        >
+          {active && <Check className="h-3 w-3" />}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block leading-4">{option.label}</span>
+        </span>
+      </button>
+    );
+  }
+
+  const filteredGroups = groupOptions(filtered);
 
   return (
     <WizardFieldShell
@@ -352,59 +555,99 @@ export function WizardSearchableChips({
       hint={hint}
       required={required}
       full
-      counter={`${values.length} / ${max} selected`}
+      counter={
+        max === undefined
+          ? `${values.length} selected`
+          : `${values.length}/${max} selected`
+      }
     >
-      <div
-        role="group"
-        aria-labelledby={id}
-        className="rounded-xl border border-[#E8E0D4] bg-[#FBF7F2] p-3"
-      >
-        <div className="flex min-h-8 flex-wrap gap-2">
-          {values.length === 0 && (
-            <span className="pt-1 text-[11px] text-[#8B8072]">
-              Nothing selected yet
-            </span>
-          )}
-          {values.map((value) => (
-            <button
-              key={value}
-              type="button"
-              onClick={() => toggle(value)}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#14110E] px-3 py-1 text-[11px] font-semibold text-[#9C743C]"
-            >
-              <span>{value}</span>
-              <X className="h-3 w-3" />
-            </button>
-          ))}
-        </div>
-        <div className="relative mt-3">
-          <Search className="absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#6B6155]" />
-          <input
-            value={query}
-            aria-label={`Search ${label}`}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search and select..."
-            className="w-full rounded-lg border border-[#E8E0D4] bg-white py-2 pr-3 pl-9 text-xs outline-none focus:border-[#A97C3F]"
+      <div ref={containerRef} className="relative">
+        {values.length > 0 && (
+          <div className="mb-2 flex flex-wrap gap-1.5">
+            {values.map((value) => (
+              <button
+                key={value}
+                type="button"
+                aria-label={`Remove ${value}`}
+                onClick={() => toggle(value)}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#14110E] px-3 py-1 text-[11px] font-semibold text-[#9C743C]"
+              >
+                <span>{value}</span>
+                <X className="h-3 w-3" />
+              </button>
+            ))}
+          </div>
+        )}
+        <button
+          type="button"
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          aria-labelledby={id}
+          onClick={() => setOpen((current) => !current)}
+          className="flex w-full items-center justify-between gap-3 rounded-xl border border-[#E8E0D4] bg-[#FBF7F2] px-3.5 py-2.5 text-left text-sm outline-none transition hover:border-[#A97C3F] focus:border-[#A97C3F] focus:bg-white focus:ring-2 focus:ring-[#A97C3F]/15"
+        >
+          <span className={values.length ? "text-[#201A14]" : "text-[#8B8072]"}>
+            {values.length
+              ? "Add or remove selections..."
+              : "Search and select..."}
+          </span>
+          <ChevronDown
+            className={`h-4 w-4 shrink-0 text-[#6B6155] transition ${open ? "rotate-180" : ""}`}
           />
-        </div>
-        <div className="mt-3 flex max-h-44 flex-wrap gap-1.5 overflow-y-auto">
-          {filtered.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              disabled={values.length >= max}
-              onClick={() => toggle(option.value)}
-              className="rounded-full border border-[#E8E0D4] bg-white px-2.5 py-1 text-[11px] text-[#201A14] transition hover:border-[#A97C3F] disabled:cursor-not-allowed disabled:opacity-40"
+        </button>
+
+        {open && (
+          <div className="absolute z-30 mt-1 w-full overflow-hidden rounded-xl border border-[#E8E0D4] bg-white shadow-[0_12px_32px_rgba(32,26,20,0.16)]">
+            <div className="relative border-b border-[#E8E0D4] p-2">
+              <Search className="absolute top-1/2 left-5 h-3.5 w-3.5 -translate-y-1/2 text-[#6B6155]" />
+              <input
+                autoFocus
+                value={query}
+                aria-label={`Search ${label}`}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Type to filter..."
+                className="w-full rounded-lg border border-[#E8E0D4] bg-[#FBF7F2] py-2 pr-3 pl-9 text-xs outline-none focus:border-[#A97C3F] focus:bg-white"
+              />
+            </div>
+            <div className="flex items-center justify-between gap-2 border-b border-[#E8E0D4] px-3 py-2">
+              <span className="text-[11px] font-semibold text-[#6B6155]">
+                {max === undefined
+                  ? `${values.length} selected`
+                  : `${values.length} of ${max} selected`}
+              </span>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="text-[11px] font-semibold text-[#9C743C] hover:text-[#201A14]"
+              >
+                Close
+              </button>
+            </div>
+            <div
+              role="listbox"
+              aria-labelledby={id}
+              aria-multiselectable="true"
+              className="max-h-56 overflow-y-auto p-1.5"
             >
-              {option.group ? `${option.group}: ${option.label}` : option.label}
-            </button>
-          ))}
-          {filtered.length === 0 && (
-            <span className="py-2 text-[11px] text-[#6B6155]">
-              No more options found.
-            </span>
-          )}
-        </div>
+              {filteredGroups.plain.map(renderOption)}
+              {Array.from(filteredGroups.groups.entries()).map(
+                ([group, items]) => (
+                  <div key={group} role="group" aria-label={group}>
+                    <span className="block px-2.5 pt-2 pb-1 text-[10px] font-bold tracking-[0.12em] text-[#9C743C] uppercase">
+                      {group}
+                    </span>
+                    {items.map(renderOption)}
+                  </div>
+                ),
+              )}
+              {filtered.length === 0 && (
+                <span className="block px-2.5 py-3 text-[11px] text-[#6B6155]">
+                  No options found.
+                </span>
+              )}
+            </div>
+          </div>
+        )}
       </div>
     </WizardFieldShell>
   );

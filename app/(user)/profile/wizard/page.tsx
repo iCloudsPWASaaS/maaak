@@ -35,6 +35,7 @@ import {
   WizardFieldShell,
   WizardInput,
   WizardSearchableChips,
+  WizardSearchableSelect,
   WizardSection,
   WizardSelect,
   WizardTextarea,
@@ -43,15 +44,15 @@ import {
 import {
   COUNTRY_NATIONALITY_OPTIONS,
   CORE_VALUES_LIST,
+  DENOMINATION_GROUPS,
   EDUCATION_OPTIONS,
   ETHNICITY_GROUPS,
   HEIGHT_OPTIONS,
   HOBBIES_GROUPS,
   IDEAL_FUTURE_LIFESTYLE_LIST,
-  LANGUAGE_OPTIONS,
+  LANGUAGE_GROUPS,
   PROFESSION_GROUPS,
   RELIGION_OPTIONS,
-  RELIGIOUS_DENOMINATIONS,
 } from "@/lib/workbook-catalog";
 
 type StepMeta = {
@@ -65,6 +66,17 @@ type StepMeta = {
 type WizardField =
   | {
       type: "select";
+      col: string;
+      label: string;
+      options: WizardOption[];
+      hint?: string;
+      required?: boolean;
+      full?: boolean;
+      placeholder?: string;
+      onChange?: (value: string) => void;
+    }
+  | {
+      type: "searchSelect";
       col: string;
       label: string;
       options: WizardOption[];
@@ -107,9 +119,10 @@ type WizardField =
       col: string;
       label: string;
       options: WizardOption[];
-      max: number;
+      max?: number;
       hint?: string;
       required?: boolean;
+      asString?: boolean;
     }
   | {
       type: "voice";
@@ -150,14 +163,6 @@ const WIZARD_STEPS: StepMeta[] = [
   },
   {
     step: 4,
-    slug: "profile-wellbeing",
-    title: "Wellbeing & Future",
-    subtitle:
-      "Tell us about your future lifestyle, daily rhythm and relationship intentions.",
-    navLabel: "Living & Wellbeing",
-  },
-  {
-    step: 5,
     slug: "profile-photos",
     title: "Photos",
     subtitle: "Add clear, recent photos to help potential matches get to know you.",
@@ -228,8 +233,9 @@ const industryOptions = PROFESSION_GROUPS.map((group) => ({
 const professionOptions = groupedOptions(PROFESSION_GROUPS);
 const ethnicityOptions = groupedOptions(ETHNICITY_GROUPS);
 const nationalityOptions = makeOptions(COUNTRY_NATIONALITY_OPTIONS);
-const languageOptions = makeOptions(LANGUAGE_OPTIONS);
+const languageOptions = groupedOptions(LANGUAGE_GROUPS);
 const hobbyOptions = groupedOptions(HOBBIES_GROUPS);
+const denominationOptions = groupedOptions(DENOMINATION_GROUPS);
 
 const religionOptions: WizardOption[] = RELIGION_OPTIONS.map((option) => ({
   value: option,
@@ -593,7 +599,7 @@ export default function ProfileWizardPage() {
     setPhotos(json.data?.photos || []);
     if (json.data?.completion) setCompletion(json.data.completion);
     const step = Number(json.data?.profile?.wizard_step || 1);
-    if (step >= 1 && step <= WIZARD_STEPS.length) setCurrentStep(step);
+    if (step >= 1) setCurrentStep(Math.min(step, WIZARD_STEPS.length));
   }, []);
 
   useEffect(() => {
@@ -613,20 +619,9 @@ export default function ProfileWizardPage() {
     return () => clearTimeout(timeout);
   }, [message, error]);
 
-  const denominationOptions = useMemo(() => {
-    const religion = getString("religion");
-    const values = religion.includes("Muslim")
-      ? [
-          "Sunni",
-          "Shia",
-          "Ibadi",
-          "Ahmadiyya",
-          "Non-denominational Muslim",
-          "Prefer not to say",
-        ]
-      : RELIGIOUS_DENOMINATIONS[religion] || RELIGIOUS_DENOMINATIONS.Default;
-    return makeOptions(values);
-  }, [getString]);
+  const gender = getString("gender").trim().toLowerCase();
+  const isFemale = gender === "female" || gender === "woman";
+  const isMale = gender === "male" || gender === "man";
 
   const sections = useMemo<Record<number, WizardSectionDef[]>>(
     () => ({
@@ -672,6 +667,39 @@ export default function ProfileWizardPage() {
           ],
         },
         {
+          icon: BookOpen,
+          title: "Background & Faith",
+          description: "Your cultural, ethnic and religious background.",
+          fields: [
+            {
+              type: "select",
+              col: "religion",
+              label: "Religion",
+              options: religionOptions,
+              required: true,
+              full: true,
+            },
+            {
+              type: "searchSelect",
+              col: "ethnicity",
+              label: "Ethnicity",
+              options: ethnicityOptions,
+              placeholder: "Search ethnicity",
+              required: true,
+              full: true,
+            },
+            {
+              type: "search",
+              col: "nationalities",
+              label: "Nationality",
+              options: nationalityOptions,
+              max: 10,
+              hint: "Searchable multi-select. Choose up to 10.",
+              full: true,
+            },
+          ],
+        },
+        {
           icon: Briefcase,
           title: "Career & Education",
           description: "Your education and working life.",
@@ -692,19 +720,19 @@ export default function ProfileWizardPage() {
               full: true,
             },
             {
-              type: "select",
+              type: "searchSelect",
               col: "profession_category",
               label: "Industry",
               options: industryOptions,
-              placeholder: "Select an industry",
+              placeholder: "Search industry",
               full: true,
             },
             {
-              type: "select",
+              type: "searchSelect",
               col: "profession",
               label: "Profession",
               options: professionOptions,
-              placeholder: "Select your profession",
+              placeholder: "Search profession",
               full: true,
               onChange: (value) => {
                 setField("profession", value);
@@ -731,38 +759,6 @@ export default function ProfileWizardPage() {
           ],
         },
         {
-          icon: BookOpen,
-          title: "Background & Faith",
-          description: "Your cultural, ethnic and religious background.",
-          fields: [
-            {
-              type: "select",
-              col: "religion",
-              label: "Religion",
-              options: religionOptions,
-              required: true,
-              full: true,
-            },
-            {
-              type: "select",
-              col: "ethnicity",
-              label: "Ethnicity",
-              options: ethnicityOptions,
-              required: true,
-              full: true,
-            },
-            {
-              type: "search",
-              col: "nationalities",
-              label: "Nationality",
-              options: nationalityOptions,
-              max: 10,
-              hint: "Searchable multi-select. Choose up to 10.",
-              full: true,
-            },
-          ],
-        },
-        {
           icon: Languages,
           title: "Language & Interests",
           description: "How you communicate and what you enjoy.",
@@ -772,8 +768,7 @@ export default function ProfileWizardPage() {
               col: "languages_spoken",
               label: "Languages Spoken",
               options: languageOptions,
-              max: 10,
-              hint: "Choose up to 10 languages.",
+              hint: "Search and select all the languages you speak.",
               full: true,
             },
             {
@@ -789,8 +784,8 @@ export default function ProfileWizardPage() {
         },
         {
           icon: Sparkles,
-          title: "Add a Personal Touch",
-          description: "Optional - introduce yourself in your own words.",
+          title: "About Me",
+          description: "Introduce yourself in a few words.",
           fields: [
             {
               type: "textarea",
@@ -799,6 +794,13 @@ export default function ProfileWizardPage() {
               hint: "Write a few sentences about yourself.",
               maxLength: 300,
             },
+          ],
+        },
+        {
+          icon: Mic,
+          title: "Add a Personal Touch",
+          description: "Optional - record a voice note in your own words.",
+          fields: [
             {
               type: "voice",
               col: "voice_bio_url",
@@ -823,56 +825,40 @@ export default function ProfileWizardPage() {
               full: true,
             },
             {
-              type: "chips",
+              type: "search",
               col: "religious_denomination",
               label: "Religious Denomination or Tradition",
               options: denominationOptions,
               max: 3,
-              hint: "Multi-select up to 3 where relevant.",
+              hint: "Grouped by religion. Search and select up to 3 where relevant.",
               full: true,
               asString: true,
-            },
-            {
-              type: "select",
-              col: "faith_importance",
-              label: "How Important is Faith in Everyday Life?",
-              options: faithImportanceOptions,
-              full: true,
-            },
-            {
-              type: "select",
-              col: "family_importance",
-              label: "How Important is Family in Your Everyday Life?",
-              options: familyImportanceOptions,
-              full: true,
             },
           ],
         },
         {
           icon: User,
           title: "Personal Appearance",
-          description: "Options are shown only where relevant to your gender.",
+          description: "Optional personal appearance details.",
           fields: [
-            ...(getString("gender") === "Female"
+            ...(isFemale
               ? [
                   {
                     type: "select" as const,
                     col: "hijab_preference",
                     label: "Hijab / Head Covering",
                     options: hijabOptions,
-                    hint: "Shown to female members only.",
                     full: true,
                   },
                 ]
               : []),
-            ...(getString("gender") === "Male"
+            ...(isMale
               ? [
                   {
                     type: "select" as const,
                     col: "facial_hair",
                     label: "Facial Hair",
                     options: facialHairOptions,
-                    hint: "Shown to male members only.",
                     full: true,
                   },
                 ]
@@ -934,6 +920,20 @@ export default function ProfileWizardPage() {
             },
             {
               type: "select",
+              col: "family_importance",
+              label: "How Important Is Family in Your Everyday Life?",
+              options: familyImportanceOptions,
+              full: true,
+            },
+            {
+              type: "select",
+              col: "faith_importance",
+              label: "How Important Is Faith in Your Everyday Life?",
+              options: faithImportanceOptions,
+              full: true,
+            },
+            {
+              type: "select",
               col: "life_outlook",
               label: "How Would You Describe Your Outlook on Life?",
               options: lifeOutlookOptions,
@@ -952,6 +952,64 @@ export default function ProfileWizardPage() {
               label:
                 "How Important Are Cultural Traditions and Customs in Your Future Household?",
               options: culturalOptions,
+              full: true,
+            },
+          ],
+        },
+        {
+          icon: Compass,
+          title: "Future & Lifestyle",
+          description: "The life you hope to build together.",
+          fields: [
+            {
+              type: "select",
+              col: "future_employment_plans",
+              label: "What Are Your Plans Regarding Employment in the Future?",
+              options: futureEmploymentOptions,
+              full: true,
+            },
+            {
+              type: "chips",
+              col: "ideal_future_lifestyle",
+              label: "Select Up to 5 Lifestyle Aspirations",
+              options: lifestyleOptions,
+              max: 5,
+              required: true,
+              full: true,
+            },
+          ],
+        },
+        {
+          icon: CalendarDays,
+          title: "Wellbeing & Daily Rhythm",
+          description: "The rhythm of your week and how you like to meet.",
+          fields: [
+            {
+              type: "select",
+              col: "usual_availability",
+              label: "When Are You Usually Available?",
+              options: availabilityOptions,
+              full: true,
+            },
+            {
+              type: "select",
+              col: "ideal_meeting_frequency",
+              label: "How Often Would You Like to Meet?",
+              options: meetingFrequencyOptions,
+              full: true,
+            },
+            {
+              type: "select",
+              col: "date_travel_comfort",
+              label: "How Far Would You Travel for a First Meeting?",
+              options: travelOptions,
+              full: true,
+            },
+            {
+              type: "select",
+              col: "preferred_first_date_style",
+              label: "What Is Your Preferred First Date Style?",
+              options: firstDateOptions,
               full: true,
             },
           ],
@@ -1114,66 +1172,6 @@ export default function ProfileWizardPage() {
             },
           ],
         },
-      ],
-      4: [
-        {
-          icon: CalendarDays,
-          title: "Wellbeing & Daily Rhythm",
-          description: "The rhythm of your week and how you like to meet.",
-          fields: [
-            {
-              type: "select",
-              col: "usual_availability",
-              label: "When Are You Usually Available?",
-              options: availabilityOptions,
-              full: true,
-            },
-            {
-              type: "select",
-              col: "ideal_meeting_frequency",
-              label: "How Often Would You Like to Meet?",
-              options: meetingFrequencyOptions,
-              full: true,
-            },
-            {
-              type: "select",
-              col: "date_travel_comfort",
-              label: "How Far Would You Travel for a First Meeting?",
-              options: travelOptions,
-              full: true,
-            },
-            {
-              type: "select",
-              col: "preferred_first_date_style",
-              label: "What Is Your Preferred First Date Style?",
-              options: firstDateOptions,
-              full: true,
-            },
-          ],
-        },
-        {
-          icon: Compass,
-          title: "Future & Lifestyle",
-          description: "The life you hope to build together.",
-          fields: [
-            {
-              type: "select",
-              col: "future_employment_plans",
-              label: "What Are Your Plans Regarding Employment in the Future?",
-              options: futureEmploymentOptions,
-              full: true,
-            },
-            {
-              type: "chips",
-              col: "ideal_future_lifestyle",
-              label: "Select Up to 5 Lifestyle Aspirations",
-              options: lifestyleOptions,
-              max: 5,
-              required: true,
-              full: true,
-            },
-          ],
-        },
         {
           icon: Heart,
           title: "Relationship Intention",
@@ -1205,11 +1203,11 @@ export default function ProfileWizardPage() {
         },
       ],
     }),
-    [denominationOptions, getString, setField],
+    [isFemale, isMale, setField],
   );
 
   const activeStep = WIZARD_STEPS[currentStep - 1];
-  const fallbackCompletion = [12, 32, 55, 75, 100][currentStep - 1] || 0;
+  const fallbackCompletion = [15, 40, 75, 100][currentStep - 1] || 0;
   const displayCompletion =
     completion.percentage > 0 ? completion.percentage : fallbackCompletion;
 
@@ -1454,6 +1452,22 @@ export default function ProfileWizardPage() {
       );
     }
 
+    if (field.type === "searchSelect") {
+      return (
+        <WizardSearchableSelect
+          key={field.col}
+          label={field.label}
+          value={getString(field.col)}
+          options={field.options}
+          hint={field.hint}
+          required={field.required}
+          full={field.full ?? true}
+          placeholder={field.placeholder}
+          onChange={field.onChange || ((value) => setField(field.col, value))}
+        />
+      );
+    }
+
     if (field.type === "input") {
       return (
         <WizardInput
@@ -1510,7 +1524,9 @@ export default function ProfileWizardPage() {
           max={field.max}
           hint={field.hint}
           required={field.required}
-          onChange={(values) => setMultiValue(field.col, values)}
+          onChange={(values) =>
+            setMultiValue(field.col, values, field.asString)
+          }
         />
       );
     }
@@ -1750,7 +1766,7 @@ export default function ProfileWizardPage() {
       </section>
 
       <nav
-        className="grid grid-cols-2 gap-2 sm:grid-cols-5"
+        className="flex gap-2 overflow-x-auto pb-1"
         aria-label="Profile steps"
       >
         {WIZARD_STEPS.map((step) => {
@@ -1760,7 +1776,7 @@ export default function ProfileWizardPage() {
               key={step.slug}
               type="button"
               onClick={() => setCurrentStep(step.step)}
-              className={`flex min-h-[64px] flex-col items-start justify-center gap-1.5 rounded-xl border px-3 py-2.5 text-left text-[10px] font-semibold leading-tight transition last:col-span-2 focus-visible:ring-2 focus-visible:ring-[#A97C3F]/40 focus-visible:outline-none sm:flex-row sm:items-center sm:gap-2.5 sm:text-[11px] sm:last:col-span-1 ${
+              className={`flex min-h-[64px] min-w-[150px] flex-1 shrink-0 flex-col items-start justify-center gap-1.5 rounded-xl border px-3 py-2.5 text-left text-[10px] font-semibold leading-tight transition focus-visible:ring-2 focus-visible:ring-[#A97C3F]/40 focus-visible:outline-none sm:flex-row sm:items-center sm:gap-2.5 sm:text-[11px] ${
                 active
                   ? "border-[#A97C3F] bg-[#A97C3F] text-white shadow-md"
                   : "border-[#E8E0D4] bg-white text-[#201A14] hover:border-[#A97C3F]"
@@ -1795,19 +1811,21 @@ export default function ProfileWizardPage() {
           </div>
         )}
 
-        {currentStep === 5 ? (
+        {currentStep === 4 ? (
           renderPhotoSlots()
         ) : (
-          (sections[currentStep] || []).map((section) => (
-            <WizardSection
-              key={section.title}
-              icon={section.icon}
-              title={section.title}
-              description={section.description}
-            >
-              {section.fields.map((field) => renderField(field))}
-            </WizardSection>
-          ))
+          <div className="grid gap-5 md:grid-cols-2 md:items-start">
+            {(sections[currentStep] || []).map((section) => (
+              <WizardSection
+                key={section.title}
+                icon={section.icon}
+                title={section.title}
+                description={section.description}
+              >
+                {section.fields.map((field) => renderField(field))}
+              </WizardSection>
+            ))}
+          </div>
         )}
       </div>
 
@@ -1833,7 +1851,7 @@ export default function ProfileWizardPage() {
             {saving ? "Saving..." : "Save for Later"}
           </button>
 
-          {currentStep < 5 ? (
+          {currentStep < 4 ? (
             <button
               type="button"
               disabled={saving}

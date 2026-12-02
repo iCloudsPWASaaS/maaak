@@ -410,12 +410,12 @@ export async function updateUserProfileData(
 
   if (
     Array.isArray(updates.hobbies_interests) &&
-    updates.hobbies_interests.length > 5
+    updates.hobbies_interests.length > 10
   ) {
     return {
       ok: false as const,
       field: "hobbies_interests",
-      message: "You may select a maximum of 5 hobbies & interests.",
+      message: "You may select a maximum of 10 hobbies & interests.",
     };
   }
 
