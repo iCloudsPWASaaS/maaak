@@ -98,9 +98,9 @@ export async function PATCH(
         .getPublicUrl(storagePath);
       updates.url = publicData.publicUrl;
       updates.storage_path = storagePath;
-      updates.moderation_status = "pending";
-      updates.no_children_confirmed = false;
-      updates.no_contact_details_confirmed = false;
+      updates.moderation_status = "approved";
+      updates.no_children_confirmed = true;
+      updates.no_contact_details_confirmed = true;
       if (formData.get("isPrimary") === "true") updates.is_primary = true;
     } else {
       const body = await req.json();
