@@ -8,7 +8,39 @@ import {
 import { createAdminSupabaseClient } from "@/supabase/admin";
 import type { UserDealbreakerRecord, UserPreferencesRecord, UserProfileRecord } from "@/types";
 
-const PROFILE_WRITABLE_COLUMNS = new Set([
+const NO_DENOMINATION_RELIGIONS = new Set([
+  "spiritual but not religious",
+  "agnostic",
+  "atheist",
+  "no religion",
+  "prefer not to say",
+]);
+function normText(v: unknown): string {
+  return typeof v === "string" ? v.trim().toLowerCase() : "";
+}
+function hasChildrenValue(profile: Partial<UserProfileRecord> | Record<string, unknown>): boolean {
+  const rec = profile as Record<string, unknown>;
+  const c = normText(rec.children_count);
+  return Boolean(rec.has_children) || (c !== "" && c !== "none" && c !== "0");
+}
+function normalizeProfileForSave(profile: Record<string, unknown>) {
+  const out = { ...profile };
+  const gender = normText(out.gender);
+  const religion = normText(out.religion);
+  if (gender === "male" || gender === "man") out.hijab_preference = null;
+  if (gender === "female" || gender === "woman") out.facial_hair = null;
+  if (!religion || NO_DENOMINATION_RELIGIONS.has(religion)) out.religious_denomination = null;
+  const cc = normText(out.children_count);
+  const noChildren = cc === "none" || cc === "0" || !hasChildrenValue(out);
+  if (noChildren) {
+    out.children_ages = [];
+    out.parenting_arrangement = null;
+    if (cc === "none" || cc === "0") out.has_children = false;
+  }
+  return out;
+}
+
+const ALLOWED_PROFILE_COLUMNS = new Set([
   "gender",
   "dob",
   "postcode",
@@ -187,8 +219,16 @@ export function calculateProfileCompletion(
 
   const missingFields: string[] = [];
   let completedCount = 0;
+  const gender = normText(profile.gender);
+  const religion = normText(profile.religion);
+  const noChildren = !hasChildrenValue(profile);
 
   for (const field of REQUIRED_PROFILE_FIELDS) {
+    if (field === "religious_denomination" && (!religion || NO_DENOMINATION_RELIGIONS.has(religion))) continue;
+    if (field === "hijab_preference" && gender !== "female" && gender !== "woman") continue;
+    if (field === "facial_hair" && gender !== "male" && gender !== "man") continue;
+    if ((field === "children_ages" || field === "parenting_arrangement") && noChildren) continue;
+
     const val = profile[field];
     const isFilled =
       val !== null &&
@@ -203,12 +243,18 @@ export function calculateProfileCompletion(
     }
   }
 
-  // Photos count as 2 required checkpoints (min 2 photos per profile.xlsx)
+  // Photos count as 2 required checkpoints (min 2 approved photos before visible)
   const photoPoints = Math.min(2, photosCount);
-  const totalCheckpoints = REQUIRED_PROFILE_FIELDS.length + 2;
-  const percentage = Math.round(
-    ((completedCount + photoPoints) / totalCheckpoints) * 100,
-  );
+  // recompute denominator from actually applicable required fields
+  let applicableRequired = 0;
+  for (const field of REQUIRED_PROFILE_FIELDS) {
+    if (field === "religious_denomination" && (!religion || NO_DENOMINATION_RELIGIONS.has(religion))) continue;
+    if (field === "hijab_preference" && gender !== "female" && gender !== "woman") continue;
+    if (field === "facial_hair" && gender !== "male" && gender !== "man") continue;
+    if ((field === "children_ages" || field === "parenting_arrangement") && noChildren) continue;
+    applicableRequired += 1;
+  }
+  const percentage = Math.round(((completedCount + photoPoints) / (applicableRequired + 2)) * 100);
   const hasMinimumPhotos = photosCount >= 2;
   const canPublish = missingFields.length === 0 && hasMinimumPhotos;
 
@@ -255,9 +301,10 @@ export async function getFullUserProfile(userId: string) {
 
   if (!user) return null;
 
+  const approvedPhotosCount = ((photos || []) as Array<Record<string, unknown>>).filter((p) => p.moderation_status === "approved").length;
   const completion = calculateProfileCompletion(
     profile as UserProfileRecord | null,
-    (photos || []).length,
+    approvedPhotosCount,
   );
 
   return {
@@ -482,61 +529,59 @@ export async function updateUserProfileData(
 
   const { data: photos } = await sb
     .from("profile_photographs")
-    .select("id")
+    .select("id, moderation_status")
     .eq("user_id", userId);
 
-  const photosCount = (photos || []).length;
+  const approvedPhotosCount = ((photos || []) as Array<Record<string, unknown>>).filter((p) => p.moderation_status === "approved").length;
 
   const cleanUpdates: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(updates)) {
-    if (PROFILE_WRITABLE_COLUMNS.has(key)) cleanUpdates[key] = value;
+    if (ALLOWED_PROFILE_COLUMNS.has(key)) cleanUpdates[key] = value;
   }
 
   if (typeof cleanUpdates.postcode === "string" && cleanUpdates.postcode.trim()) {
     cleanUpdates.postcode = cleanUpdates.postcode.trim().toUpperCase();
-    cleanUpdates.postcode_area = extractOutwardPostcode(
-      cleanUpdates.postcode as string,
-    );
+    cleanUpdates.postcode_area = extractOutwardPostcode(cleanUpdates.postcode as string);
   }
-
-  if (cleanUpdates.height_cm !== undefined && cleanUpdates.height_cm !== null) {
+  if (typeof cleanUpdates.dob === "string") {
+    const age = calculateAgeFromDob(cleanUpdates.dob);
+    if (Number.isNaN(age) || age < 18) return { ok: false as const, field: "dob", message: "User must be at least 18 years old." };
+  }
+  if (cleanUpdates.height_cm !== undefined && cleanUpdates.height_cm !== null && cleanUpdates.height_cm !== "") {
     const cm = Number(cleanUpdates.height_cm);
     cleanUpdates.height_cm = cm;
     const found = HEIGHT_OPTIONS.find((h) => h.cm === cm);
     if (found) cleanUpdates.height_display = found.label;
   }
-
+  if (Array.isArray(cleanUpdates.languages_spoken)) cleanUpdates.languages_spoken = Array.from(new Set((cleanUpdates.languages_spoken as unknown[]).map((v) => String(v).trim()).filter(Boolean))).slice(0, 20);
+  if (Array.isArray(cleanUpdates.nationalities)) cleanUpdates.nationalities = (cleanUpdates.nationalities as unknown[]).slice(0, 10);
+  if (Array.isArray(cleanUpdates.dietary_preferences)) cleanUpdates.dietary_preferences = (cleanUpdates.dietary_preferences as unknown[]).slice(0, 3);
+  if (typeof cleanUpdates.religious_denomination === "string") cleanUpdates.religious_denomination = cleanUpdates.religious_denomination.split(",").map((s) => s.trim()).filter(Boolean).slice(0, 3).join(", ");
   if (cleanUpdates.children_count !== undefined) {
-    cleanUpdates.has_children =
-      cleanUpdates.children_count !== "None" &&
-      cleanUpdates.children_count !== "0" &&
-      Boolean(cleanUpdates.children_count);
+    const cc = normText(cleanUpdates.children_count);
+    cleanUpdates.has_children = cc !== "" && cc !== "none" && cc !== "0";
+  }
+  delete (cleanUpdates as Record<string, unknown>).hide_photos;
+  delete (cleanUpdates as Record<string, unknown>).blur_photos;
+
+  const mergedProfile = normalizeProfileForSave({ ...(existingProfile || {}), ...cleanUpdates }) as Partial<UserProfileRecord>;
+  for (const k of ["hijab_preference","facial_hair","religious_denomination","children_ages","parenting_arrangement","has_children"] as const) {
+    const mergedVal = (mergedProfile as Record<string, unknown>)[k];
+    const existingVal = (existingProfile as Record<string, unknown> | null)?.[k];
+    if (mergedVal !== existingVal || (k in cleanUpdates)) (cleanUpdates as Record<string, unknown>)[k] = mergedVal ?? null;
   }
 
-  // Prevent any attempt to set a hide_photo flag
-  delete cleanUpdates.hide_photos;
-  delete cleanUpdates.blur_photos;
-
-  const mergedProfile = {
-    ...(existingProfile || {}),
-    ...cleanUpdates,
-  } as Partial<UserProfileRecord>;
-
-  const completion = calculateProfileCompletion(mergedProfile, photosCount);
+  const completion = calculateProfileCompletion(mergedProfile, approvedPhotosCount);
   cleanUpdates.completion_percentage = completion.percentage;
 
   if (publishIfComplete) {
     if (!completion.hasMinimumPhotos) {
-      return {
-        ok: false as const,
-        field: "photos",
-        message:
-          "A minimum of 2 clear profile photographs is required before publishing your profile.",
-      };
+      return { ok: false as const, field: "photos", message: "A minimum of 2 approved profile photographs is required before publishing your profile." };
     }
     cleanUpdates.is_published = true;
-    cleanUpdates.published_at =
-      existingProfile?.published_at || new Date().toISOString();
+    cleanUpdates.published_at = (existingProfile as Record<string, unknown> | null)?.published_at || new Date().toISOString();
+  } else if (approvedPhotosCount < 2 && (existingProfile as Record<string, unknown> | null)?.is_published) {
+    cleanUpdates.is_published = false;
   }
 
   const { data: savedProfile, error } = await sb

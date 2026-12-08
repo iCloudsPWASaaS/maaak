@@ -151,9 +151,9 @@ export async function POST(req: NextRequest) {
         is_primary: makePrimary,
         sort_order: count + 1,
         has_clear_face: true,
-        no_children_confirmed: true,
-        no_contact_details_confirmed: true,
-        moderation_status: "approved",
+        no_children_confirmed: false,
+        no_contact_details_confirmed: false,
+        moderation_status: "pending",
       })
       .select("*")
       .single();
@@ -182,7 +182,7 @@ export async function POST(req: NextRequest) {
     }
 
     return apiSuccess(
-      "Photograph added successfully",
+      "Photograph uploaded and pending moderation",
       {
         photo: createdPhoto,
         totalPhotos: count + 1,

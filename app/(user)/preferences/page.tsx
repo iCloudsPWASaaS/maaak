@@ -66,37 +66,20 @@ export default function PreferencesAndDealbreakersPage() {
 
   function deriveRequirementValueForCode(code: string): unknown {
     switch (code) {
-      case "age_range":
-        return {
-          min: Number(preferences.preferred_age_min || 22),
-          max: Number(preferences.preferred_age_max || 45),
-        };
-      case "distance":
-        return String(preferences.preferred_distance_miles || "50");
-      case "religion":
-        return Array.isArray(preferences.preferred_religions) &&
-          preferences.preferred_religions.length > 0
-          ? preferences.preferred_religions
-          : ["Muslim/Islam"];
-      case "smoking":
-        return String(preferences.preferred_smoking || "Never");
-      case "alcohol":
-        return String(preferences.preferred_alcohol || "Never");
-      case "wants_more_children":
-        return [
-          String(
-            preferences.preferred_wants_more_children &&
-              preferences.preferred_wants_more_children !== "No preference"
-              ? preferences.preferred_wants_more_children
-              : "Definitely",
-          ),
-        ];
-      case "relationship_intention":
-        return [
-          String(preferences.preferred_relationship_intention || "Marriage"),
-        ];
-      default:
-        return "Required";
+      case "age_range": return { min: Number(preferences.preferred_age_min || 22), max: Number(preferences.preferred_age_max || 45) };
+      case "distance": return String(preferences.preferred_distance_miles || "50");
+      case "religion": return Array.isArray(preferences.preferred_religions) && preferences.preferred_religions.length > 0 ? preferences.preferred_religions : ["Muslim/Islam"];
+      case "religious_practice": return String(preferences.preferred_religious_practice && preferences.preferred_religious_practice !== "No preference" ? preferences.preferred_religious_practice : "Practising");
+      case "religious_denomination": return Array.isArray(preferences.preferred_denominations) && preferences.preferred_denominations.length > 0 ? preferences.preferred_denominations : ["Sunni"];
+      case "smoking": return String(preferences.preferred_smoking && preferences.preferred_smoking !== "No preference" ? preferences.preferred_smoking : "Never");
+      case "alcohol": return String(preferences.preferred_alcohol && preferences.preferred_alcohol !== "No preference" ? preferences.preferred_alcohol : "Never");
+      case "has_children": return String(preferences.partner_has_children_pref && preferences.partner_has_children_pref !== "No preference" ? preferences.partner_has_children_pref : "Open to a partner with or without children");
+      case "wants_more_children": return [String(preferences.preferred_wants_more_children && preferences.preferred_wants_more_children !== "No preference" ? preferences.preferred_wants_more_children : "Definitely")];
+      case "relationship_intention": return [String(preferences.preferred_relationship_intention && preferences.preferred_relationship_intention !== "No preference" ? preferences.preferred_relationship_intention : "Marriage")];
+      case "education": return String(preferences.preferred_education && preferences.preferred_education !== "No preference" ? preferences.preferred_education : "Bachelor's Degree");
+      case "relocation": return Array.isArray(preferences.preferred_relocation) && preferences.preferred_relocation.length > 0 ? preferences.preferred_relocation : ["Yes"];
+      case "long_distance": return Array.isArray(preferences.preferred_long_distance) && preferences.preferred_long_distance.length > 0 ? preferences.preferred_long_distance : ["Maybe"];
+      default: return String((preferences as any)[code] || "Required");
     }
   }
 
@@ -488,8 +471,7 @@ export default function PreferencesAndDealbreakersPage() {
               WHAT I REQUIRE — Dealbreakers Up Front (Choose up to 5)
             </h2>
             <p className="text-xs text-[#665C4E]">
-              Anyone who fails your selected dealbreakers (or leaves the field
-              unanswered) will be excluded from your recommendations.
+              Anyone who fails your selected dealbreakers (or leaves the field unanswered) will be excluded from your recommendations. Both sides must satisfy each other's dealbreakers.
             </p>
           </div>
           <span className="rounded-full bg-[#14110E] px-4 py-1.5 text-xs font-bold text-[#DFBE8A]">

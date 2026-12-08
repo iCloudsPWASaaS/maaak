@@ -23,13 +23,11 @@ async function recomputeCompletion(userId: string) {
   const sb = createAdminSupabaseClient();
   const [{ data: profile }, { data: photos }] = await Promise.all([
     sb.from("user_profiles").select("*").eq("user_id", userId).maybeSingle(),
-    sb.from("profile_photographs").select("id").eq("user_id", userId),
+    sb.from("profile_photographs").select("id, moderation_status").eq("user_id", userId),
   ]);
 
-  const completion = calculateProfileCompletion(
-    profile as UserProfileRecord | null,
-    (photos || []).length,
-  );
+  const approved = ((photos || []) as Array<Record<string, unknown>>).filter((p) => p.moderation_status === "approved").length;
+  const completion = calculateProfileCompletion(profile as UserProfileRecord | null, approved);
 
   if (profile) {
     await sb
@@ -100,6 +98,9 @@ export async function PATCH(
         .getPublicUrl(storagePath);
       updates.url = publicData.publicUrl;
       updates.storage_path = storagePath;
+      updates.moderation_status = "pending";
+      updates.no_children_confirmed = false;
+      updates.no_contact_details_confirmed = false;
       if (formData.get("isPrimary") === "true") updates.is_primary = true;
     } else {
       const body = await req.json();
@@ -167,6 +168,10 @@ export async function PATCH(
       await deleteMediaFile(photo.storage_path);
     }
 
+    const sb2 = createAdminSupabaseClient();
+    const { data: all } = await sb2.from('profile_photographs').select('id, moderation_status').eq('user_id', user.id);
+    const approved = (all||[]).filter(p=>p.moderation_status==='approved').length;
+    if (approved < 2) await sb2.from('user_profiles').update({ is_published:false }).eq('user_id', user.id);
     const completion = await recomputeCompletion(user.id);
     const { data: remaining } = await sb
       .from("profile_photographs")
@@ -220,7 +225,8 @@ export async function DELETE(
     .eq("user_id", user.id)
     .order("sort_order", { ascending: true });
 
-  if ((remaining || []).length < 2) {
+  const approvedRemaining = ((remaining || []) as Array<Record<string, unknown>>).filter((p) => p.moderation_status === "approved").length;
+  if (approvedRemaining < 2) {
     await sb
       .from("user_profiles")
       .update({ is_published: false })

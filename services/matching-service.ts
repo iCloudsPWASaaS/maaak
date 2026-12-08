@@ -136,17 +136,17 @@ export function isUnanswered(val: unknown): boolean {
     return (
       trimmed === "" ||
       trimmed === "prefer not to say" ||
-      trimmed === "unknown"
+      trimmed === "unknown" ||
+      trimmed === "not applicable" ||
+      trimmed === "n/a"
     );
   }
   if (Array.isArray(val)) {
-    const meaningful = val.filter(
-      (v) =>
-        v !== null &&
-        v !== undefined &&
-        String(v).trim() !== "" &&
-        String(v).trim().toLowerCase() !== "prefer not to say",
-    );
+    const meaningful = val.filter((v) => {
+      if (v === null || v === undefined) return false;
+      const s = String(v).trim().toLowerCase();
+      return s !== "" && s !== "prefer not to say" && s !== "unknown" && s !== "not applicable" && s !== "n/a";
+    });
     return meaningful.length === 0;
   }
   return false;
@@ -162,16 +162,17 @@ export function isNoPreference(val: unknown): boolean {
       t === "any" ||
       t === "anywhere in uk" ||
       t === "international" ||
-      t === "open to a partner with or without children"
+      t === "open to a partner with or without children" ||
+      t === "not applicable" ||
+      t === "n/a"
     );
   }
   if (Array.isArray(val)) {
     if (val.length === 0) return true;
-    return val.some(
-      (item) =>
-        String(item).trim().toLowerCase() === "no preference" ||
-        String(item).trim().toLowerCase() === "any",
-    );
+    return val.some((item) => {
+      const s = String(item).trim().toLowerCase();
+      return s === "no preference" || s === "any" || s === "not applicable" || s === "n/a";
+    });
   }
   return false;
 }

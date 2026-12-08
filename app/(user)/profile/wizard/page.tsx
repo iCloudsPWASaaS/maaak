@@ -165,7 +165,7 @@ const WIZARD_STEPS: StepMeta[] = [
     step: 4,
     slug: "profile-photos",
     title: "Photos",
-    subtitle: "Add clear, recent photos to help potential matches get to know you.",
+    subtitle: "Add clear, recent photos. Photos are reviewed before they can appear on your profile.",
     navLabel: "Photos",
   },
 ];
@@ -824,16 +824,22 @@ export default function ProfileWizardPage() {
               required: true,
               full: true,
             },
-            {
-              type: "search",
-              col: "religious_denomination",
-              label: "Religious Denomination or Tradition",
-              options: denominationOptions,
-              max: 3,
-              hint: "Grouped by religion. Search and select up to 3 where relevant.",
-              full: true,
-              asString: true,
-            },
+            ...((() => {
+              const r = (getString("religion") || "").trim().toLowerCase();
+              const hideDenom = !r || ["spiritual but not religious", "agnostic", "atheist", "no religion", "prefer not to say"].includes(r);
+              return hideDenom
+                ? []
+                : [{
+                    type: "search" as const,
+                    col: "religious_denomination",
+                    label: "Religious Denomination or Tradition",
+                    options: denominationOptions,
+                    max: 3,
+                    hint: "Grouped by religion. Search and select up to 3 where relevant.",
+                    full: true,
+                    asString: true,
+                  }];
+            })()),
           ],
         },
         {
