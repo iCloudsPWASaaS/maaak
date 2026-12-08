@@ -165,7 +165,7 @@ const WIZARD_STEPS: StepMeta[] = [
     step: 4,
     slug: "profile-photos",
     title: "Photos",
-    subtitle: "Add clear, recent photos. Photos are reviewed before they can appear on your profile.",
+    subtitle: "Add clear, recent photos to help potential matches get to know you.",
     navLabel: "Photos",
   },
 ];
