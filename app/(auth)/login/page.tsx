@@ -18,7 +18,6 @@ export default function LoginPage() {
   const [resetEmail, setResetEmail] = useState("");
   const [resetCode, setResetCode] = useState("");
   const [newPassword, setNewPassword] = useState("");
-  const [resetPreview, setResetPreview] = useState<string | null>(null);
   const [resetStatus, setResetStatus] = useState<string | null>(null);
 
   async function handleLogin(e: React.FormEvent) {
@@ -59,10 +58,6 @@ export default function LoginPage() {
       body: JSON.stringify({ email: resetEmail }),
     });
     const json = await res.json();
-    if (json.data?.resetCodePreview) {
-      setResetPreview(json.data.resetCodePreview);
-      setResetCode(json.data.resetCodePreview);
-    }
     setResetStatus(json.message || "Reset code sent.");
   }
 
@@ -204,12 +199,6 @@ export default function LoginPage() {
               >
                 Send 6-Digit Reset Code
               </button>
-
-              {resetPreview && (
-                <p className="rounded-lg bg-[#C59B5F]/15 p-2 text-xs text-[#DFBE8A]">
-                  Verification OTP Code: <strong>{resetPreview}</strong>
-                </p>
-              )}
 
               <input
                 type="text"

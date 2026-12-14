@@ -23,6 +23,5 @@ export async function POST(req: NextRequest) {
   return apiSuccess(`New ${type} verification code generated.`, {
     type,
     target: result.target,
-    code: result.code,
   });
 }

@@ -1,3 +1,5 @@
+import { feedbackEmail } from "@/lib/email-templates";
+import { sendMail } from "@/lib/mailer";
 import { recordAuditLog } from "@/services/audit-service";
 import { executeBatchMatchingRun } from "@/services/matching-service";
 import { createAdminSupabaseClient } from "@/supabase/admin";
@@ -169,6 +171,22 @@ export async function submitUserFeedback(input: {
   if (error) {
     return { ok: false as const, message: error.message };
   }
+
+  const email = feedbackEmail({
+    name: input.name,
+    email: row.email,
+    category: input.category,
+    subject: input.subject,
+    message: input.message,
+    pageUrl: input.pageUrl,
+  });
+  await sendMail({
+    to: recipientEmail,
+    subject: email.subject,
+    html: email.html,
+    text: email.text,
+    replyTo: row.email,
+  });
 
   return {
     ok: true as const,

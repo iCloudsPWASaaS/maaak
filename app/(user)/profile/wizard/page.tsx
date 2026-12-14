@@ -564,6 +564,7 @@ export default function ProfileWizardPage() {
   });
   const [saving, setSaving] = useState(false);
   const [voiceBusy, setVoiceBusy] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
   const [recording, setRecording] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [message, setMessage] = useState<string | null>(null);
@@ -591,16 +592,21 @@ export default function ProfileWizardPage() {
     [setField],
   );
 
-  const loadMyProfile = useCallback(async () => {
-    const response = await fetch("/api/v1/profiles/me");
-    if (!response.ok) return;
-    const json = await response.json();
-    setProfile(json.data?.profile || {});
-    setPhotos(json.data?.photos || []);
-    if (json.data?.completion) setCompletion(json.data.completion);
-    const step = Number(json.data?.profile?.wizard_step || 1);
-    if (step >= 1) setCurrentStep(Math.min(step, WIZARD_STEPS.length));
-  }, []);
+  const loadMyProfile = useCallback(
+    async (options?: { preserveStep?: boolean }) => {
+      const response = await fetch("/api/v1/profiles/me");
+      if (!response.ok) return;
+      const json = await response.json();
+      setProfile(json.data?.profile || {});
+      setPhotos(json.data?.photos || []);
+      if (json.data?.completion) setCompletion(json.data.completion);
+      if (!options?.preserveStep) {
+        const step = Number(json.data?.profile?.wizard_step || 1);
+        if (step >= 1) setCurrentStep(Math.min(step, WIZARD_STEPS.length));
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     void loadMyProfile();
@@ -1370,67 +1376,99 @@ export default function ProfileWizardPage() {
 
   async function uploadPhoto(file: File, index: number) {
     setError(null);
-    const formData = new FormData();
-    formData.append("file", file);
-    formData.append("mediaType", "photo");
-    formData.append("isPrimary", String(index === 0 && photos.length === 0));
-    const response = await fetch("/api/v1/profiles/photos", {
-      method: "POST",
-      body: formData,
-    });
-    const json = await response.json();
-    if (!response.ok) {
-      setError(json.message || "Photo upload failed.");
-      return;
+    setMessage(null);
+    setPhotoBusy(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("mediaType", "photo");
+      formData.append("isPrimary", String(index === 0 && photos.length === 0));
+      const response = await fetch("/api/v1/profiles/photos", {
+        method: "POST",
+        body: formData,
+      });
+      const json = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setError(json.message || "Photo upload failed.");
+        return;
+      }
+      await loadMyProfile({ preserveStep: true });
+      setMessage("Photograph added to your profile.");
+    } catch {
+      setError("Photo upload failed. Please check your connection and try again.");
+    } finally {
+      setPhotoBusy(false);
     }
-    await loadMyProfile();
-    setMessage("Photograph added to your profile.");
   }
 
   async function replacePhoto(id: string, file: File, makePrimary: boolean) {
     setError(null);
-    const formData = new FormData();
-    formData.append("file", file);
-    formData.append("isPrimary", String(makePrimary));
-    const response = await fetch(`/api/v1/profiles/photos/${id}`, {
-      method: "PATCH",
-      body: formData,
-    });
-    const json = await response.json();
-    if (!response.ok) {
-      setError(json.message || "Photo replacement failed.");
-      return;
+    setMessage(null);
+    setPhotoBusy(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("isPrimary", String(makePrimary));
+      const response = await fetch(`/api/v1/profiles/photos/${id}`, {
+        method: "PATCH",
+        body: formData,
+      });
+      const json = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setError(json.message || "Photo replacement failed.");
+        return;
+      }
+      await loadMyProfile({ preserveStep: true });
+      setMessage("Photograph replaced.");
+    } catch {
+      setError("Photo replacement failed. Please check your connection and try again.");
+    } finally {
+      setPhotoBusy(false);
     }
-    await loadMyProfile();
-    setMessage("Photograph replaced.");
   }
 
   async function patchPhoto(id: string, payload: Record<string, unknown>) {
     setError(null);
-    const response = await fetch(`/api/v1/profiles/photos/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    const json = await response.json();
-    if (!response.ok) {
-      setError(json.message || "Photo update failed.");
-      return;
+    setMessage(null);
+    setPhotoBusy(true);
+    try {
+      const response = await fetch(`/api/v1/profiles/photos/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setError(json.message || "Photo update failed.");
+        return;
+      }
+      await loadMyProfile({ preserveStep: true });
+    } catch {
+      setError("Photo update failed. Please check your connection and try again.");
+    } finally {
+      setPhotoBusy(false);
     }
-    await loadMyProfile();
   }
 
   async function deletePhoto(id: string) {
     setError(null);
-    const response = await fetch(`/api/v1/profiles/photos/${id}`, {
-      method: "DELETE",
-    });
-    if (!response.ok) {
-      setError("Photograph could not be removed.");
-      return;
+    setMessage(null);
+    setPhotoBusy(true);
+    try {
+      const response = await fetch(`/api/v1/profiles/photos/${id}`, {
+        method: "DELETE",
+      });
+      if (!response.ok) {
+        setError("Photograph could not be removed.");
+        return;
+      }
+      await loadMyProfile({ preserveStep: true });
+      setMessage("Photograph removed.");
+    } catch {
+      setError("Photograph could not be removed. Please try again.");
+    } finally {
+      setPhotoBusy(false);
     }
-    await loadMyProfile();
-    setMessage("Photograph removed.");
   }
 
   function movePhoto(index: number, direction: -1 | 1) {
@@ -1598,7 +1636,9 @@ export default function ProfileWizardPage() {
         <div className="sm:col-span-2">
           <div className="mb-4 flex items-center justify-between">
             <p className="text-xs font-semibold text-[#6B6155]">
-              {photos.length} of 6 photos uploaded
+              {photoBusy
+                ? "Uploading and screening photo…"
+                : `${photos.length} of 6 photos uploaded`}
             </p>
             <p className="text-[11px] text-[#6B6155]">
               2 photos minimum · 6 photos maximum
@@ -1627,6 +1667,7 @@ export default function ProfileWizardPage() {
                       type="file"
                       accept="image/jpeg,image/png,image/webp,image/avif"
                       className="hidden"
+                      disabled={photoBusy}
                       onChange={(event) => {
                         const file = event.target.files?.[0];
                         if (file) void uploadPhoto(file, index);
@@ -1698,6 +1739,7 @@ export default function ProfileWizardPage() {
                           type="file"
                           accept="image/jpeg,image/png,image/webp,image/avif"
                           className="hidden"
+                          disabled={photoBusy}
                           onChange={(event) => {
                             const file = event.target.files?.[0];
                             if (file)

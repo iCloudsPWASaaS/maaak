@@ -57,11 +57,12 @@ export async function POST(req: NextRequest) {
       .toString("hex")}.${extension}`;
     const bucket = process.env.SUPABASE_STORAGE_BUCKET || "matrimony";
     const storage = createStorageAdminClient().storage.from(bucket);
-    const { error } = await storage.upload(
-      storagePath,
-      Buffer.from(await file.arrayBuffer()),
-      { contentType: file.type, upsert: true },
-    );
+    const fileBuffer = Buffer.from(await file.arrayBuffer());
+
+    const { error } = await storage.upload(storagePath, fileBuffer, {
+      contentType: file.type,
+      upsert: true,
+    });
 
     if (error) {
       return apiError(`Storage upload failed: ${error.message}`, 400);

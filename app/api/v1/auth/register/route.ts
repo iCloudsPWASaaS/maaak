@@ -115,7 +115,6 @@ export async function POST(req: NextRequest) {
       {
         user: result.user,
         tokens: result.tokens,
-        verificationPreview: result.verificationPreview,
       },
       null,
       201,

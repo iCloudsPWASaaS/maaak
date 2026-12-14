@@ -7,6 +7,7 @@ import {
   apiValidationError,
 } from "@/lib/api-response";
 import { getAuthenticatedUser } from "@/lib/auth-guard";
+import { screenImage } from "@/lib/moderation";
 import { calculateProfileCompletion } from "@/services/profile-service";
 import {
   createAdminSupabaseClient,
@@ -59,11 +60,21 @@ export async function POST(req: NextRequest) {
 
       const ext = file.name.split(".").pop() || (mediaType === "voice_bio" ? "webm" : "jpg");
       storagePath = `${mediaType}s/${user.id}/${Date.now()}_${crypto.randomBytes(4).toString("hex")}.${ext}`;
-      const arrayBuffer = await file.arrayBuffer();
+      const fileBuffer = Buffer.from(await file.arrayBuffer());
+
+      if (mediaType !== "voice_bio") {
+        const moderation = await screenImage(fileBuffer);
+        if (!moderation.allowed) {
+          return apiError(
+            moderation.message,
+            moderation.reason === "error" ? 503 : 422,
+          );
+        }
+      }
 
       const { error: uploadErr } = await storageClient.storage
         .from(bucket)
-        .upload(storagePath, Buffer.from(arrayBuffer), {
+        .upload(storagePath, fileBuffer, {
           contentType: file.type || "application/octet-stream",
           upsert: true,
         });
@@ -83,6 +94,19 @@ export async function POST(req: NextRequest) {
       storagePath = body.storagePath || `uploads/${user.id}/${Date.now()}.jpg`;
       isPrimary = Boolean(body.isPrimary);
       durationSec = Number(body.durationSec || 0);
+
+      if (mediaType === "photo") {
+        return apiValidationError(
+          [
+            {
+              field: "file",
+              message:
+                "Profile photographs must be uploaded as multipart/form-data so they can be screened.",
+            },
+          ],
+          "A photo file is required",
+        );
+      }
 
       if (!photoUrl) {
         return apiValidationError([

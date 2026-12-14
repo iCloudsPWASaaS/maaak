@@ -7,6 +7,7 @@ import {
   apiValidationError,
 } from "@/lib/api-response";
 import { getAuthenticatedUser } from "@/lib/auth-guard";
+import { screenImage } from "@/lib/moderation";
 import { calculateProfileCompletion } from "@/services/profile-service";
 import {
   createAdminSupabaseClient,
@@ -81,10 +82,19 @@ export async function PATCH(
       const storagePath = `photos/${user.id}/${Date.now()}_${crypto
         .randomBytes(4)
         .toString("hex")}.${ext}`;
-      const arrayBuffer = await file.arrayBuffer();
+      const fileBuffer = Buffer.from(await file.arrayBuffer());
+
+      const moderation = await screenImage(fileBuffer);
+      if (!moderation.allowed) {
+        return apiError(
+          moderation.message,
+          moderation.reason === "error" ? 503 : 422,
+        );
+      }
+
       const { error: uploadErr } = await storageClient.storage
         .from(bucket)
-        .upload(storagePath, Buffer.from(arrayBuffer), {
+        .upload(storagePath, fileBuffer, {
           contentType: file.type || "application/octet-stream",
           upsert: true,
         });

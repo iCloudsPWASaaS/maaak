@@ -27,10 +27,6 @@ export default function RegisterPage() {
   const [step, setStep] = useState<"details" | "verify">("details");
   const [emailCode, setEmailCode] = useState("");
   const [mobileCode, setMobileCode] = useState("");
-  const [previewCodes, setPreviewCodes] = useState<{
-    emailVerificationCode?: string;
-    mobileVerificationCode?: string;
-  } | null>(null);
   const [emailVerified, setEmailVerified] = useState(false);
   const [mobileVerified, setMobileVerified] = useState(false);
   const [verifying, setVerifying] = useState<"email" | "mobile" | null>(null);
@@ -70,7 +66,6 @@ export default function RegisterPage() {
           "Unable to complete registration.";
         setError(msg);
       } else {
-        setPreviewCodes(json.data?.verificationPreview || null);
         setStep("verify");
       }
     } catch {
@@ -127,13 +122,6 @@ export default function RegisterPage() {
       if (!res.ok) {
         setError(json.message || `Unable to resend ${type} code.`);
         return;
-      }
-      if (json.data?.code) {
-        setPreviewCodes((current) => ({
-          ...(current || {}),
-          [type === "email" ? "emailVerificationCode" : "mobileVerificationCode"]:
-            json.data.code,
-        }));
       }
     } catch {
       setError("Network error while requesting a new code.");
@@ -257,30 +245,10 @@ export default function RegisterPage() {
               </h2>
             </div>
             <p className="mt-2 text-xs leading-relaxed text-white/75">
-              Confirm both contact details now to complete registration. Each
-              code is valid for 30 minutes.
+              Confirm both contact details now to complete registration. We
+              emailed a 6-digit code to your email address. Each code is valid
+              for 30 minutes.
             </p>
-
-            {(previewCodes?.emailVerificationCode ||
-              previewCodes?.mobileVerificationCode) && (
-              <div className="mt-4 rounded-2xl border border-white/15 bg-[#14110E] p-4 text-xs text-white/75">
-                <div className="font-semibold text-[#DFBE8A]">
-                  Demo verification codes
-                </div>
-                <div className="mt-2">
-                  Email:{" "}
-                  <code className="font-bold text-white">
-                    {previewCodes?.emailVerificationCode}
-                  </code>
-                </div>
-                <div>
-                  Mobile:{" "}
-                  <code className="font-bold text-white">
-                    {previewCodes?.mobileVerificationCode}
-                  </code>
-                </div>
-              </div>
-            )}
 
             <div className="mt-6 grid gap-4 sm:grid-cols-2">
               <div className="rounded-2xl border border-white/15 bg-[#14110E] p-4">

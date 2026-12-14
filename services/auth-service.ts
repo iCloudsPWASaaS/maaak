@@ -6,6 +6,8 @@ import {
   verifyJwt,
   verifyPassword,
 } from "@/lib/jwt";
+import { verificationOtpEmail } from "@/lib/email-templates";
+import { sendMail } from "@/lib/mailer";
 import { recordAuditLog } from "@/services/audit-service";
 import { createAdminSupabaseClient } from "@/supabase/admin";
 import type { AuthUser } from "@/types";
@@ -285,6 +287,18 @@ export async function registerUser(input: RegisterUserInput) {
     },
   ]);
 
+  // Send email verification OTP to the member
+  const otpEmail = verificationOtpEmail(
+    emailCode,
+    createdUser.first_name || undefined,
+  );
+  await sendMail({
+    to: email,
+    subject: otpEmail.subject,
+    html: otpEmail.html,
+    text: otpEmail.text,
+  });
+
   // Create welcome notification
   await sb.from("notifications").insert({
     user_id: createdUser.id,
@@ -319,10 +333,6 @@ export async function registerUser(input: RegisterUserInput) {
     ok: true as const,
     user: createdUser as AuthUser,
     tokens,
-    verificationPreview: {
-      emailVerificationCode: emailCode,
-      mobileVerificationCode: mobileCode,
-    },
   };
 }
 
@@ -598,6 +608,16 @@ export async function resendContactVerificationCode(
 
   if (error) {
     return { ok: false as const, message: error.message };
+  }
+
+  if (type === "email" && target) {
+    const otpEmail = verificationOtpEmail(code);
+    await sendMail({
+      to: target,
+      subject: otpEmail.subject,
+      html: otpEmail.html,
+      text: otpEmail.text,
+    });
   }
 
   return { ok: true as const, code, target };

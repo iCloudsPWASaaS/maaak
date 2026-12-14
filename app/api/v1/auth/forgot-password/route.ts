@@ -5,7 +5,9 @@ import {
   apiSuccess,
   apiValidationError,
 } from "@/lib/api-response";
+import { passwordResetEmail } from "@/lib/email-templates";
 import { generateOtpCode } from "@/lib/jwt";
+import { sendMail } from "@/lib/mailer";
 import { createAdminSupabaseClient } from "@/supabase/admin";
 
 export async function OPTIONS() {
@@ -26,15 +28,12 @@ export async function POST(req: NextRequest) {
     const sb = createAdminSupabaseClient();
     const { data: user } = await sb
       .from("users")
-      .select("id, email")
+      .select("id, email, first_name")
       .ilike("email", email)
       .maybeSingle();
 
-    let resetCodePreview: string | undefined;
-
     if (user) {
       const code = generateOtpCode(6);
-      resetCodePreview = code;
       const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
       await sb.from("verification_codes").insert({
         user_id: user.id,
@@ -43,11 +42,21 @@ export async function POST(req: NextRequest) {
         code,
         expires_at: expiresAt,
       });
+
+      const resetEmail = passwordResetEmail(
+        code,
+        user.first_name || undefined,
+      );
+      await sendMail({
+        to: user.email,
+        subject: resetEmail.subject,
+        html: resetEmail.html,
+        text: resetEmail.text,
+      });
     }
 
     return apiSuccess(
       "If an account exists for that email, a 6-digit password reset code has been sent.",
-      { resetCodePreview },
     );
   } catch (err) {
     return apiError(`Password reset request failed: ${(err as Error).message}`, 500);
